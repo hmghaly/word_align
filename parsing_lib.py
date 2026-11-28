@@ -513,9 +513,6 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
   phrase_end0=max([vw["end"] for vw in phrase_obj_list])
   phrase_ids0=[vw.get("id") for vw in phrase_obj_list]
 
-  
-
-
   parent_phrase_obj["span"]=phrase_end0-phrase_start0+1
   parent_phrase_obj["start"]=phrase_start0
   parent_phrase_obj["end"]=phrase_end0
@@ -529,11 +526,6 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     parent_phrase_obj["feat"]=[]
     rule_head_i=0
 
-  #1 Nov 2026
-
-
-
-
 
   parent_phrase_obj["children"]=cur_child_keys
   head_phrase_index=cur_child_keys[rule_head_i] #which of the child phrases is the head
@@ -542,12 +534,10 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
   # head_phrase_key=self.phrase_key_list[head_phrase_index]
   head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
 
+
   #28 Feb 2026
-  #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
-  parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
-  if parent_param_feat0.get("missing") in ["XP","X","*"]: 
-    parent_param_feat0["missing"]=head_phrase_obj["cat"]
-  parent_phrase_obj["feat"]= get_feat_str_list(parent_param_feat0)
+  #list of features to be excluded to avoid recursion (do not percolate rule-defining features from XP categories)
+  excluded_feat_list=[] 
 
 
 
@@ -561,12 +551,30 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
       if applied_rule["parent"]["cat"] in ["X","XP"]: parent_phrase_obj["cat"]=head_phrase_obj["cat"] 
 
     if apply_cat: parent_phrase_obj["feat"]+=[f"cat={head_child_cat0}"] #we may need to adjust later, to accommdate multiple features + applied category of head child
+    #28 Nov 2026
+    rule_head_child=applied_rule["children"][rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
+    if head_phrase_obj["cat"] in ["X","XP"]:
+      excluded_feat_list=rule_head_child["feat"]
+    #rule_head_child_feat=rule_head_child["feat"]
 
-  parent_phrase_obj["param_feat"]= get_feat_params(parent_phrase_obj["feat"])  
+  #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
+  final_feat=list(set(parent_phrase_obj["feat"]).difference(excluded_feat_list))
+  parent_param_feat0=get_feat_params(final_feat)  
+
+  #parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
+  if parent_param_feat0.get("missing") in ["XP","X","*"]: 
+    parent_param_feat0["missing"]=head_phrase_obj["cat"]
+    final_feat=get_feat_str_list(parent_param_feat0)
+  parent_phrase_obj["feat"]= final_feat
+
+
+  
+  #parent_phrase_obj["feat"]=final_feat
+  #parent_phrase_obj["param_feat"]= get_feat_params(final_feat)  
 
 
   parent_phrase_obj["head_loc"]=head_phrase_obj["head_loc"]
-  parent_phrase_obj["rule"]=applied_rule
+  parent_phrase_obj["rule"]=applied_rule["rule_str"]
   parent_phrase_obj["level"]=max(levels)+1
   parent_phrase_obj["child_ids"]=phrase_ids0
   parent_phrase_obj["dep"]=applied_rule.get("deprel","dep")
