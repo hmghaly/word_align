@@ -544,8 +544,10 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
   head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
 
   #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
-  if parent_param_feat0.get("missing") in ["XP","X","*"]: parent_param_feat0["missing"]=head_phrase_obj["cat"]
+  if parent_param_feat0.get("missing") in ["XP","X","*"]: 
+    parent_param_feat0["missing"]=head_phrase_obj["cat"]
   parent_phrase_obj["param_feat"]= parent_param_feat0
+  parent_phrase_obj["feat"]= get_feat_str_list(parent_param_feat0)
 
 
   #11 Feb 2026
@@ -1392,6 +1394,13 @@ def get_feat_params(feat_str_list):
     cur_feat_params_dict[key]=val
   return cur_feat_params_dict
 
+#28 Nov 2026
+def get_feat_str_list(feat_dict):
+  cur_ft_list=[]
+  for key0,val0 in feat_dict.items():
+    if val0==True: cur_ft_list.append(key0)
+    else: cur_ft_list.append(f"{key0}={val0}")
+  return cur_ft_list
 
 #11 Oct 2026
 #create an arbitrary phrase from parameters
