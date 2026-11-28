@@ -542,6 +542,12 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
   # head_phrase_key=self.phrase_key_list[head_phrase_index]
   head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
 
+  #28 Feb 2026
+  #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
+  parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
+  if parent_param_feat0.get("missing") in ["XP","X","*"]: 
+    parent_param_feat0["missing"]=head_phrase_obj["cat"]
+  parent_phrase_obj["feat"]= get_feat_str_list(parent_param_feat0)
 
 
 
@@ -556,13 +562,7 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
 
     if apply_cat: parent_phrase_obj["feat"]+=[f"cat={head_child_cat0}"] #we may need to adjust later, to accommdate multiple features + applied category of head child
 
-  #28 Feb 2026
-  #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
-  parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
-  if parent_param_feat0.get("missing") in ["XP","X","*"]: 
-    parent_param_feat0["missing"]=head_phrase_obj["cat"]
-  parent_phrase_obj["param_feat"]= parent_param_feat0
-  parent_phrase_obj["feat"]= get_feat_str_list(parent_param_feat0)
+  parent_phrase_obj["param_feat"]= get_feat_params(parent_phrase_obj["feat"])  
 
 
   parent_phrase_obj["head_loc"]=head_phrase_obj["head_loc"]
