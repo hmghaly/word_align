@@ -530,7 +530,10 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     rule_head_i=0
 
   #1 Nov 2026
-  parent_phrase_obj["param_feat"]= get_feat_params(parent_phrase_obj["feat"])  
+  parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
+
+
+
 
 
   parent_phrase_obj["children"]=cur_child_keys
@@ -539,6 +542,11 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
   parent_phrase_obj["head_phrase"]=head_phrase_index
   # head_phrase_key=self.phrase_key_list[head_phrase_index]
   head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
+
+  #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
+  if parent_param_feat0.get("missing") in ["XP","X","*"]: parent_param_feat0["missing"]=head_phrase_obj["cat"]
+  parent_phrase_obj["param_feat"]= parent_param_feat0
+
 
   #11 Feb 2026
   if applied_rule!={}:
