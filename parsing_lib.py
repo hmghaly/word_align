@@ -566,6 +566,7 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     parent_param_feat0["missing"]=head_phrase_obj["cat"]
     final_feat=get_feat_str_list(parent_param_feat0)
   parent_phrase_obj["feat"]= final_feat
+  parent_phrase_obj["param_feat"]= parent_param_feat0
 
 
   
