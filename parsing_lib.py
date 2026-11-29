@@ -495,9 +495,9 @@ def get_phrase_key(phrase_obj0): #check an obj for corresponding key
   cur_phrase_key=(start0,end0,cat0,ft_str0)
   return cur_phrase_key
 
-
+#29 Nov 2026
 def combine_phrases(phrase_obj_list,applied_rule={}):
-  parent_phrase_obj={}
+  combined_phrase_obj={}
   #cur_child_keys=[v["i"] for v in phrase_obj_list]
   #cur_child_keys=[get_phrase_key(v) for v in phrase_obj_list]
   cur_child_keys=[(v["cat"], v["start"], v["end"]) for v in phrase_obj_list]
@@ -507,87 +507,167 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
   sum_child_wt=sum([vw["wt"] for vw in phrase_obj_list])
   rule_wt=applied_rule.get("rule_wt",1)
 
-  parent_phrase_obj["wt"]=sum_child_wt* rule_wt #apply the rule weighting factor, to account for less common rules
+  combined_phrase_obj["wt"]=sum_child_wt* rule_wt #apply the rule weighting factor, to account for less common rules
 
   phrase_start0=min([vw["start"] for vw in phrase_obj_list])
   phrase_end0=max([vw["end"] for vw in phrase_obj_list])
   phrase_ids0=[vw.get("id") for vw in phrase_obj_list]
 
-  parent_phrase_obj["span"]=phrase_end0-phrase_start0+1
-  parent_phrase_obj["start"]=phrase_start0
-  parent_phrase_obj["end"]=phrase_end0
+  combined_phrase_obj["span"]=phrase_end0-phrase_start0+1
+  combined_phrase_obj["start"]=phrase_start0
+  combined_phrase_obj["end"]=phrase_end0
+
+  combined_phrase_obj["children"]=cur_child_keys
+  #combined_phrase_obj["param_feat"]
+  #Three sources of features to the combined phrase
+  #features on the current projected head phrase - if percolate
+  #features on the head child of the applied rule
+  #features on the rule parent object
+
 
   if applied_rule!={}:
-    parent_phrase_obj["cat"]=applied_rule["parent"]["cat"]
-    parent_phrase_obj["feat"]=applied_rule["parent"]["feat"]
     rule_head_i=applied_rule["head_i"]
-  else:
-    parent_phrase_obj["cat"]=""
-    parent_phrase_obj["feat"]=[]
-    rule_head_i=0
-
-
-  parent_phrase_obj["children"]=cur_child_keys
-  head_phrase_index=cur_child_keys[rule_head_i] #which of the child phrases is the head
-  
-  parent_phrase_obj["head_phrase"]=head_phrase_index
-  # head_phrase_key=self.phrase_key_list[head_phrase_index]
-  head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
-
-
-  #28 Feb 2026
-  #list of features to be excluded to avoid recursion (do not percolate rule-defining features from XP categories)
-  excluded_feat_list=[] 
-
-
-
-  if applied_rule!={}:
-    head_child_cat0=head_phrase_obj["cat"]
     applied_rule_parent_obj=applied_rule["parent"]
+    applied_rule_children=applied_rule["children"]
+    rule_head_child=applied_rule_children[rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
+    head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
+
+
+    combined_phrase_obj["cat"]=applied_rule_parent_obj["cat"]
+    head_phrase_index=cur_child_keys[rule_head_i] #which of the child phrases is the head
+    combined_phrase_obj["head_phrase"]=head_phrase_index
+
+    #combined_phrase_obj["feat"]=applied_rule_parent_obj["feat"]
+    applied_rule_parent_param_feat=applied_rule_parent_obj["param_feat"] #param dict at the parent category LHS in the applied rule
+    combined_ft_dict={}
+
+    head_child_cat0=head_phrase_obj["cat"]
     percolate=applied_rule_parent_obj.get("percolate",False)
     apply_cat=applied_rule_parent_obj.get("apply_cat",False)
-    if percolate: 
-      parent_phrase_obj["feat"]=head_phrase_obj["feat"]
-      if applied_rule["parent"]["cat"] in ["X","XP"]: parent_phrase_obj["cat"]=head_phrase_obj["cat"] 
-
-    if apply_cat: parent_phrase_obj["feat"]+=[f"cat={head_child_cat0}"] #we may need to adjust later, to accommdate multiple features + applied category of head child
-    #28 Nov 2026
-    rule_children=applied_rule["children"]
-    rule_head_child=rule_children[rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
-    excluded_feat_list=rule_head_child["feat"]
-    if len(rule_children)==1 and rule_head_child["cat"] in ["X","XP"]:
-      excluded_feat_list=rule_head_child["feat"]
     
-    # rule_head_child=applied_rule["children"][rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
-    # excluded_feat_list=rule_head_child["feat"]
-    # if head_phrase_obj["cat"] in ["X","XP"]:
-    #   excluded_feat_list=rule_head_child["feat"]
-    #rule_head_child_feat=rule_head_child["feat"]
+    if percolate: 
+      combined_ft_dict=head_phrase_obj["param_feat"]
+      if applied_rule_parent_obj["cat"] in ["X","XP"]: 
+        combined_phrase_obj["cat"]=head_phrase_obj["cat"] 
+    if apply_cat: 
+      combined_ft_dict["cat"]=head_child_cat0
+    #to avoid recursion for unary projection - remove features of the child rule
+    if len(applied_rule_children)==1 and rule_head_child["cat"] in ["X","XP"]:
+      excluded_feat_list=rule_head_child["feat"]
+      for ft0 in excluded_feat_list: combined_ft_dict.pop(ft0)
+    for key0,val0 in applied_rule_parent_param_feat.items():
+      if key0=="missing" and val0 in ["*","X","XP"]: val0=head_child_cat0
+      combined_ft_dict[key0]=val0
+    combined_phrase_obj["param_feat"]= combined_ft_dict
 
-  #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
-  final_feat=list(set(parent_phrase_obj["feat"]).difference(excluded_feat_list))
-  parent_param_feat0=get_feat_params(final_feat)  
+  else:
+    combined_phrase_obj["cat"]=""
+    combined_phrase_obj["feat"]=[]
+    rule_head_i=0
+    return combined_phrase_obj
 
-  #parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
-  if parent_param_feat0.get("missing") in ["XP","X","*"]: 
-    parent_param_feat0["missing"]=head_phrase_obj["cat"]
-    final_feat=get_feat_str_list(parent_param_feat0)
-  parent_phrase_obj["feat"]= final_feat
-  parent_phrase_obj["param_feat"]= parent_param_feat0
+  combined_phrase_obj["feat"]=get_feat_str_list(combined_ft_dict)
+  combined_phrase_obj["head_loc"]=head_phrase_obj["head_loc"]
+  combined_phrase_obj["rule"]=applied_rule["rule_str"]
+  combined_phrase_obj["level"]=max(levels)+1
+  combined_phrase_obj["child_ids"]=phrase_ids0
+  combined_phrase_obj["dep"]=applied_rule.get("deprel","dep")
+  
+  return combined_phrase_obj
+
+
+# def combine_phrases(phrase_obj_list,applied_rule={}):
+#   parent_phrase_obj={}
+#   #cur_child_keys=[v["i"] for v in phrase_obj_list]
+#   #cur_child_keys=[get_phrase_key(v) for v in phrase_obj_list]
+#   cur_child_keys=[(v["cat"], v["start"], v["end"]) for v in phrase_obj_list]
+
+#   levels=[vw["level"] for vw in phrase_obj_list]
+
+#   sum_child_wt=sum([vw["wt"] for vw in phrase_obj_list])
+#   rule_wt=applied_rule.get("rule_wt",1)
+
+#   parent_phrase_obj["wt"]=sum_child_wt* rule_wt #apply the rule weighting factor, to account for less common rules
+
+#   phrase_start0=min([vw["start"] for vw in phrase_obj_list])
+#   phrase_end0=max([vw["end"] for vw in phrase_obj_list])
+#   phrase_ids0=[vw.get("id") for vw in phrase_obj_list]
+
+#   parent_phrase_obj["span"]=phrase_end0-phrase_start0+1
+#   parent_phrase_obj["start"]=phrase_start0
+#   parent_phrase_obj["end"]=phrase_end0
+
+#   if applied_rule!={}:
+#     parent_phrase_obj["cat"]=applied_rule["parent"]["cat"]
+#     parent_phrase_obj["feat"]=applied_rule["parent"]["feat"]
+#     rule_head_i=applied_rule["head_i"]
+#   else:
+#     parent_phrase_obj["cat"]=""
+#     parent_phrase_obj["feat"]=[]
+#     rule_head_i=0
+
+
+#   parent_phrase_obj["children"]=cur_child_keys
+#   head_phrase_index=cur_child_keys[rule_head_i] #which of the child phrases is the head
+  
+#   parent_phrase_obj["head_phrase"]=head_phrase_index
+#   # head_phrase_key=self.phrase_key_list[head_phrase_index]
+#   head_phrase_obj=phrase_obj_list[rule_head_i]  #phrase object of the head child
+
+
+#   #28 Feb 2026
+#   #list of features to be excluded to avoid recursion (do not percolate rule-defining features from XP categories)
+#   excluded_feat_list=[] 
+
+
+
+#   if applied_rule!={}:
+#     head_child_cat0=head_phrase_obj["cat"]
+#     applied_rule_parent_obj=applied_rule["parent"]
+#     percolate=applied_rule_parent_obj.get("percolate",False)
+#     apply_cat=applied_rule_parent_obj.get("apply_cat",False)
+#     if percolate: 
+#       parent_phrase_obj["feat"]=head_phrase_obj["feat"]
+#       if applied_rule["parent"]["cat"] in ["X","XP"]: parent_phrase_obj["cat"]=head_phrase_obj["cat"] 
+
+#     if apply_cat: parent_phrase_obj["feat"]+=[f"cat={head_child_cat0}"] #we may need to adjust later, to accommdate multiple features + applied category of head child
+#     #28 Nov 2026
+#     rule_children=applied_rule["children"]
+#     rule_head_child=rule_children[rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
+#     excluded_feat_list=rule_head_child["feat"]
+#     if len(rule_children)==1 and rule_head_child["cat"] in ["X","XP"]:
+#       excluded_feat_list=rule_head_child["feat"]
+
+#     # rule_head_child=applied_rule["children"][rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
+#     # excluded_feat_list=rule_head_child["feat"]
+#     # if head_phrase_obj["cat"] in ["X","XP"]:
+#     #   excluded_feat_list=rule_head_child["feat"]
+#     #rule_head_child_feat=rule_head_child["feat"]
+
+#   #check if there is a missing=XP in the parent/LHS, and adjust it according to the category of the head child phrase 
+#   final_feat=list(set(parent_phrase_obj["feat"]).difference(excluded_feat_list))
+#   parent_param_feat0=get_feat_params(final_feat)  
+
+#   #parent_param_feat0=get_feat_params(parent_phrase_obj["feat"])  
+#   if parent_param_feat0.get("missing") in ["XP","X","*"]: 
+#     parent_param_feat0["missing"]=head_phrase_obj["cat"]
+#     final_feat=get_feat_str_list(parent_param_feat0)
+#   parent_phrase_obj["feat"]= final_feat
+#   parent_phrase_obj["param_feat"]= parent_param_feat0
 
 
   
-  #parent_phrase_obj["feat"]=final_feat
-  #parent_phrase_obj["param_feat"]= get_feat_params(final_feat)  
+#   #parent_phrase_obj["feat"]=final_feat
+#   #parent_phrase_obj["param_feat"]= get_feat_params(final_feat)  
 
 
-  parent_phrase_obj["head_loc"]=head_phrase_obj["head_loc"]
-  parent_phrase_obj["rule"]=applied_rule["rule_str"]
-  parent_phrase_obj["level"]=max(levels)+1
-  parent_phrase_obj["child_ids"]=phrase_ids0
-  parent_phrase_obj["dep"]=applied_rule.get("deprel","dep")
+#   parent_phrase_obj["head_loc"]=head_phrase_obj["head_loc"]
+#   parent_phrase_obj["rule"]=applied_rule["rule_str"]
+#   parent_phrase_obj["level"]=max(levels)+1
+#   parent_phrase_obj["child_ids"]=phrase_ids0
+#   parent_phrase_obj["dep"]=applied_rule.get("deprel","dep")
   
-  return parent_phrase_obj
+#   return parent_phrase_obj
 
 
 # #============================ Old Parser
