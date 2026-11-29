@@ -552,8 +552,14 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
 
     if apply_cat: parent_phrase_obj["feat"]+=[f"cat={head_child_cat0}"] #we may need to adjust later, to accommdate multiple features + applied category of head child
     #28 Nov 2026
-    rule_head_child=applied_rule["children"][rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
+    rule_children=applied_rule["children"]
+    rule_head_child=rule_children[rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
     excluded_feat_list=rule_head_child["feat"]
+    if len(rule_children)==1 and rule_head_child["cat"] in ["X","XP"]:
+      excluded_feat_list=rule_head_child["feat"]
+    
+    # rule_head_child=applied_rule["children"][rule_head_i] #exclude things like NP --> X[noun], so that NP doesn't take the noun in this rule
+    # excluded_feat_list=rule_head_child["feat"]
     # if head_phrase_obj["cat"] in ["X","XP"]:
     #   excluded_feat_list=rule_head_child["feat"]
     #rule_head_child_feat=rule_head_child["feat"]
