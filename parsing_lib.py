@@ -155,7 +155,16 @@ class parsing_2:
       all_found_rules.extend(found_feat_rules)
     out_rules=[]
     for rule_i0 in list(set(all_found_rules)):
-      corr_rule=self.processed_rules[rule_i0]
+      corr_rule=self.processed_rules[rule_i0] #adjust the rule if there is missing element in the phrase_obj
+      corr_rule_children_param_feat=corr_rule["children"][-1]["feat_params"] #get parameters from current rule last child
+      if corr_rule_children_param_feat.get("missing")=="XP": #if last child has a missing phrase category XP
+        phrase_feat_params=phrase_obj["feat_params"] #we check the current phrase also for missing phrase category
+        phrase_missing_cat=phrase_feat_params.get("missing") #if it has missing, then we replace XP categories in the rule with it
+        if phrase_missing_cat!=None: 
+          corr_rule["parent"]["cat"]=phrase_missing_cat #apply the missing cat to rule parent cat
+          if corr_rule["children"][0]["cat"]=="XP": corr_rule["children"][0]["cat"]=phrase_missing_cat #also apply to first child if it is XP
+
+
       out_rules.append(corr_rule)
     return out_rules
 
