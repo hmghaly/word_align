@@ -110,7 +110,7 @@ class parsing_2:
   def add_phrase(self,phrase_obj):
     cur_cat_span=phrase_cat,phrase_start,phrase_end=phrase_obj["cat"],phrase_obj["start"],phrase_obj["end"]
     phrase_wt=phrase_obj["wt"]
-    phrase_param_feat=phrase_obj["param_feat"]
+    phrase_param_feat=phrase_obj["feat_params"]
     cat_count=self.cat_counter_dict.get(phrase_cat,0)
     cat_span_ids=self.cat_span_dict.get(cur_cat_span,[])
     #check if there is an existing phrase with higher weight in the current cat_span
@@ -147,7 +147,7 @@ class parsing_2:
     return phrase_id
   def scan_rules(self,phrase_obj):
     cur_phrase_cat=phrase_obj["cat"]
-    cur_phrase_param_feat=phrase_obj["param_feat"]
+    cur_phrase_param_feat=phrase_obj["feat_params"]
     found_cat_rules=self.cat_rule_inv_index.get(cur_phrase_cat,[])
     all_found_rules=list(found_cat_rules)
     for feat_val0 in cur_phrase_param_feat.items():
@@ -538,7 +538,7 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     combined_phrase_obj["head_phrase"]=head_phrase_index
 
     #combined_phrase_obj["feat"]=applied_rule_parent_obj["feat"]
-    applied_rule_parent_param_feat=applied_rule_parent_obj["param_feat"] #param dict at the parent category LHS in the applied rule
+    applied_rule_parent_param_feat=applied_rule_parent_obj["feat_params"] #param dict at the parent category LHS in the applied rule
     combined_ft_dict={}
 
     head_child_cat0=head_phrase_obj["cat"]
@@ -546,7 +546,7 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     apply_cat=applied_rule_parent_obj.get("apply_cat",False)
     
     if percolate: 
-      combined_ft_dict=head_phrase_obj["param_feat"]
+      combined_ft_dict=head_phrase_obj["feat_params"]
       if applied_rule_parent_obj["cat"] in ["X","XP"]: 
         combined_phrase_obj["cat"]=head_phrase_obj["cat"] 
     if apply_cat: 
@@ -558,7 +558,8 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     for key0,val0 in applied_rule_parent_param_feat.items():
       if key0=="missing" and val0 in ["*","X","XP"]: val0=head_child_cat0
       combined_ft_dict[key0]=val0
-    combined_phrase_obj["param_feat"]= combined_ft_dict
+    combined_phrase_obj["feat_params"]= combined_ft_dict
+    #'feat_params'
 
   else:
     combined_phrase_obj["cat"]=""
@@ -1514,7 +1515,7 @@ def create_phrase(params):
   if phrase_obj0.get("head_loc")==None: phrase_obj0["head_loc"]=phrase_obj0["start"]
   
   #get_feat_params(feat_str_list)
-  phrase_obj0["param_feat"]=get_feat_params(phrase_obj0["feat"])
+  phrase_obj0["feat_params"]=get_feat_params(phrase_obj0["feat"])
 
   return phrase_obj0
 
@@ -1580,7 +1581,7 @@ def process_rule(rule_str,params={}):
     if is_head==True and item_cat0==lhs_cat0: percolate=True #if the category of head child is the same as parent category, percolate
     rule_children.append(item_dict)
 
-  lhs_dict={"cat":lhs_cat0,"feat":cur_lhs_features,"percolate":percolate,"apply_cat":apply_cat,"param_feat":cur_lhs_features_params}
+  lhs_dict={"cat":lhs_cat0,"feat":cur_lhs_features,"percolate":percolate,"apply_cat":apply_cat,"feat_params":cur_lhs_features_params}
   final_rule_dict["parent"]=lhs_dict
 
 
