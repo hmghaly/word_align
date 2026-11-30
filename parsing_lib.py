@@ -17,7 +17,7 @@ import rnn_utils
 
 # 10 December 2025 - New Parsing approach CFG/GPSG
 
-import re, copy
+import re, copy, time
 import itertools
 from itertools import product
 import torch
