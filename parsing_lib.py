@@ -200,7 +200,11 @@ class parsing_2:
       prev_end_i_list=list(range(furthest_i,phrase_start))
       for prev_end_i0 in prev_end_i_list: #iterating over valid phrase end locations/
         temp_cat_dict0=self.cat_end_index_dict.get(prev_end_i0,{}) #get all phrases ending with the current end loc/i
-        all_prev_cat_spans=temp_cat_dict0.get(first_cat,[]) #and now getting the phrases with this end location corresponding to the category of the first child
+        if first_cat in ["XP","X","*"]: #get all cats ending with this loc and their corresponding cat_spans
+          all_prev_cat_spans=[]
+          for cat_key0,cat_spans_val0 in temp_cat_dict0.items(): all_prev_cat_spans.extend(cat_spans_val0)
+        else: all_prev_cat_spans=temp_cat_dict0.get(first_cat,[]) #and now getting the phrases with this end location corresponding to the category of the first child
+        
         temp_feat_dict0=self.feat_end_index_dict.get(prev_end_i0,{}) #we also get the temp dict for phrases with feature key/val pairs ending at the specific location
         for ft_key_val0 in first_feat_params:
           temp_phrases=temp_feat_dict0.get(ft_key_val0,[])
