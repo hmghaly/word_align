@@ -49,6 +49,7 @@ class parsing_2:
     #last_child_fwd_index=[] #last child in a processed rule + the rule itself
     self.cat_rule_inv_index={}
     self.feat_rule_inv_index={}
+    self.features_used_in_rules={} #identify features used in rules [e.g. content, verb, modal], to exclude non-rule features [e.g. singular object]
 
     for r0 in self.rule_list:
       #print(r0)
@@ -71,6 +72,11 @@ class parsing_2:
       self.cat_rule_inv_index[last_child_cat]=self.cat_rule_inv_index.get(last_child_cat,[])+[rule_i]
       for key_val0 in last_child_param_feat.items():
         self.feat_rule_inv_index[key_val0]=self.feat_rule_inv_index.get(key_val0,[])+[rule_i]
+        self.features_used_in_rules[key_val0]=True
+      if len(children)==2:
+        first_child=children[0]
+        first_child_param_feat=first_child["feat_params"]
+        for key_val0 in first_child_param_feat.items(): self.features_used_in_rules[key_val0]=True
 
   def parse(self,sent_tokens):
     self.phrase_dict={} #key: phrase_id, val: phrase_obj
@@ -155,7 +161,7 @@ class parsing_2:
     temp_cat_index[phrase_cat]=tmp_phrase_list
     self.cat_end_index_dict[phrase_end]=temp_cat_index
 
-    for key_val0 in phrase_param_feat.items(): #e.g. missing=NP
+    for key_val0 in phrase_param_feat.items(): #e.g. missing=NP #need to exclude features not included in rules
       temp_feat_index=self.feat_end_index_dict.get(phrase_end,{})
       temp_feat_index[key_val0]=temp_feat_index.get(key_val0,[])+[cur_cat_span] #cur_cat_span phrase_id
       self.feat_end_index_dict[phrase_end]=temp_feat_index
