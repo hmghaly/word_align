@@ -1,7 +1,7 @@
 #import re, json
 from collections import defaultdict
 #spaCy part
-import os, re, shelve, sys, string, json
+import os, re, shelve, sys, string, json, unicodedata
 import spacy
 from spacy.tokenizer import Tokenizer
 from itertools import groupby
@@ -1660,7 +1660,8 @@ def workbook2parse_config(wb_path,phrase_rules_sheet_name="phrase_rules",xpos_fe
 #and the feature dict of XPOS from the loaded sheet/JSON
 #and the custom lexical categories and features, with their respective weights
 
-def combine_terminal_tags(pos_output,xpos_dict={},lexical_dict={}):
+def combine_terminal_tags(pos_output,xpos_dict={},lexical_dict={},params={}):
+  apply_punct_as_tags=params.get("apply_punct_as_tags",True) #add tag for the actual punctuation character e.g. () ?
   word_tag_obj_list=[]
   for word_pos_obj0 in pos_output:
     word0=word_pos_obj0["word"]
@@ -1674,6 +1675,9 @@ def combine_terminal_tags(pos_output,xpos_dict={},lexical_dict={}):
       x0_ft=xpos_dict.get(x0,[])
       xpos_obj0={"cat":x0,"wt":x_wt0,"feat":x0_ft,"source":"POS"}
       temp_tag_items.append(xpos_obj0)
+    word_strip=word0.strip("_")
+    if apply_punct_as_tags and len(word_strip)==1 and unicodedata.category(word_strip[0]).startswith("P"): 
+      temp_tag_items.append({"cat":word_strip,"wt":1,"feat":[],"source":"PUNCT"})
     temp_tag_items.sort(key=lambda x:-x["wt"])
     final_tag_items=[]
     used_tags_dict={}
