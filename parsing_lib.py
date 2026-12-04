@@ -172,14 +172,16 @@ class parsing_2:
     out_rules=[]
     for rule_i0 in list(set(all_found_rules)):
       corr_rule=self.processed_rules[rule_i0] #adjust the rule if there is missing element in the phrase_obj
+      corr_rule_copy=copy.deepcopy(corr_rule) #make a copy to avoid changing the main rule list
       corr_rule_children_param_feat=corr_rule["children"][-1]["feat_params"] #["param_feat"]
       if corr_rule_children_param_feat.get("missing")=="XP":
         phrase_feat_params=phrase_obj["feat_params"]
         phrase_missing_cat=phrase_feat_params.get("missing")
         if phrase_missing_cat!=None: 
-          corr_rule["parent"]["cat"]=phrase_missing_cat
-          if corr_rule["children"][0]["cat"]=="XP": corr_rule["children"][0]["cat"]=phrase_missing_cat
-      out_rules.append(corr_rule)
+          corr_rule_copy["parent"]["cat"]=phrase_missing_cat #apply the XP parent for the missing cat
+          if corr_rule_copy["children"][0]["cat"]=="XP": corr_rule_copy["children"][0]["cat"]=phrase_missing_cat
+          if len(corr_rule_copy["children"])==2 and corr_rule_copy["children"][1]["cat"]=="XP": corr_rule_copy["children"][1]["cat"]=phrase_missing_cat
+      out_rules.append(corr_rule_copy)
     return out_rules
 
   def scan_phrases(self,phrase_obj,rule):
