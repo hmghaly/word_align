@@ -744,8 +744,8 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     
     if percolate: #use features of the head phrase being projected
       combined_ft_dict=head_phrase_obj["feat_params"]
-      if applied_rule_parent_obj["cat"] in ["X","XP"]: 
-        combined_phrase_obj["cat"]=head_phrase_obj["cat"] 
+      # if applied_rule_parent_obj["cat"] in ["X","XP"]: 
+      #   combined_phrase_obj["cat"]=head_phrase_obj["cat"] 
     if apply_cat: 
       combined_ft_dict["cat"]=head_child_cat0
     #to avoid recursion for unary projection - remove features of the child rule
@@ -765,6 +765,10 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
         combined_ft_dict.pop("missing",None) #if the missing part of the first phrase obj is the second phrase cat, or vice versa
 
     combined_phrase_obj["feat_params"]= combined_ft_dict
+
+    #if applied_rule_parent_obj["cat"]=="XP": combined_phrase_obj["cat"]=head_phrase_obj["cat"] 
+    if applied_rule_parent_obj["cat"] in ["X","XP"]: combined_phrase_obj["cat"]=head_phrase_obj["cat"] 
+        
     #'feat_params'
 
   else:
