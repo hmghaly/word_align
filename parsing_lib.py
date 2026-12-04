@@ -162,6 +162,8 @@ class parsing_2:
     self.cat_end_index_dict[phrase_end]=temp_cat_index
 
     for key_val0 in phrase_param_feat.items(): #e.g. missing=NP #need to exclude features not included in rules
+      if self.features_used_in_rules.get(key_val0,False)==False and key_val0[0]!="missing": continue #exclude features not present in rules from indexing
+      #if key_val0[0]!="missing" and self.features_used_in_rules.get(key_val0,False)!=False: 
       temp_feat_index=self.feat_end_index_dict.get(phrase_end,{})
       temp_feat_index[key_val0]=temp_feat_index.get(key_val0,[])+[cur_cat_span] #cur_cat_span phrase_id
       self.feat_end_index_dict[phrase_end]=temp_feat_index
