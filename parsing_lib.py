@@ -749,7 +749,7 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
     #to avoid recursion for unary projection - remove features of the child rule
     if len(applied_rule_children)==1 and rule_head_child["cat"] in ["X","XP"]:
       excluded_feat_list=rule_head_child["feat"]
-      for ft0 in excluded_feat_list: combined_ft_dict.pop(ft0)
+      for ft0 in excluded_feat_list: combined_ft_dict.pop(ft0,None)
     for key0,val0 in applied_rule_parent_param_feat.items():
       if key0=="missing" and val0 in ["*","X","XP"]: 
         val0=head_child_cat0
@@ -760,7 +760,7 @@ def combine_phrases(phrase_obj_list,applied_rule={}):
       first_phrase_missing_cat0=first_phrase_ft_dict.get("missing")
       second_phrase_missing_cat0=second_phrase_ft_dict.get("missing")
       if first_phrase_missing_cat0==phrase_obj_list[1]["cat"] or second_phrase_missing_cat0==phrase_obj_list[0]["cat"]:
-        combined_ft_dict.pop("missing") #if the missing part of the first phrase obj is the second phrase cat, or vice versa
+        combined_ft_dict.pop("missing",None) #if the missing part of the first phrase obj is the second phrase cat, or vice versa
 
     combined_phrase_obj["feat_params"]= combined_ft_dict
     #'feat_params'
