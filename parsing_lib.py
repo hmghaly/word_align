@@ -89,7 +89,7 @@ class parsing_2:
     self.debug_dict={}
     self.sent_tokens=sent_tokens
     outcome=self.pos_obj.tag_words(sent_tokens,min_wt=0.1)
-    word_tag_list=combine_terminal_tags(outcome,lexical_dict=self.lexical_dict,xpos_dict=self.xpos_dict,self.params)
+    word_tag_list=combine_terminal_tags(outcome,lexical_dict=self.lexical_dict,xpos_dict=self.xpos_dict,params=self.params)
     for w_i0,wto1 in enumerate(word_tag_list):
       for tg1 in wto1["tags"]:
         tg1["start"]=w_i0
