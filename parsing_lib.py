@@ -84,10 +84,12 @@ class parsing_2:
     self.feat_end_index_dict={} #key1: end location | key2: feature  | value: list of phrase IDs
     self.cat_span_dict={} #key: span+ category (NP,0,3) | value: IDs of phrases that fit in this span
     self.cat_counter_dict={} #count of each phrase category NP, VP ... | key: phrase category (e.g. NP) | value: count (e.g. 11)
+    self.span_wt_dict={} #identify the maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature
+    self.phrase_signature_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
     self.debug_dict={}
     self.sent_tokens=sent_tokens
     outcome=self.pos_obj.tag_words(sent_tokens,min_wt=0.1)
-    word_tag_list=combine_terminal_tags(outcome,lexical_dict=self.lexical_dict,xpos_dict=self.xpos_dict)
+    word_tag_list=combine_terminal_tags(outcome,lexical_dict=self.lexical_dict,xpos_dict=self.xpos_dict,self.params)
     for w_i0,wto1 in enumerate(word_tag_list):
       for tg1 in wto1["tags"]:
         tg1["start"]=w_i0
@@ -134,13 +136,15 @@ class parsing_2:
     phrase_wt=phrase_obj["wt"]
     phrase_param_feat=phrase_obj["feat_params"]
     cat_count=self.cat_counter_dict.get(phrase_cat,0)
-    cat_span_ids=self.cat_span_dict.get(cur_cat_span,[])
+    cat_span_ids=self.cat_span_dict.get(cur_cat_span,[]) #phrase IDs [NP_1,VP_2 ...] corresponding to current cat span (cat,start,end)
+    current_signature_key=(phrase_cat,tuple(phrase_obj["children"]))
+    self.phrase_signature_dict[current_signature_key]=phrase_wt
     #check if there is an existing phrase with higher weight in the current cat_span
     if len(cat_span_ids)>0: #if there are already phrases with higher weight in this cat_span
       last_phrase_id=cat_span_ids[-1]
       last_phrase_obj=self.phrase_dict[last_phrase_id]
       if phrase_wt<last_phrase_obj["wt"]: return #we exclude adding any new phrase if its weight is less than the least weight in the cat_span
-      pass
+      #pass
     #there should be another check for children, to avoid having multiple phrases with the same children cat_spans
 
     phrase_id=f"{phrase_cat}_{cat_count}"
@@ -169,6 +173,8 @@ class parsing_2:
       self.feat_end_index_dict[phrase_end]=temp_feat_index
 
     return phrase_id
+
+
   def scan_rules(self,phrase_obj):
     cur_phrase_cat=phrase_obj["cat"]
     cur_phrase_param_feat=phrase_obj["feat_params"]
