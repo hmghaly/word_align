@@ -84,7 +84,7 @@ class parsing_2:
     self.feat_end_index_dict={} #key1: end location | key2: feature  | value: list of phrase IDs
     self.cat_span_dict={} #key: span+ category (NP,0,3) | value: IDs of phrases that fit in this span
     self.cat_counter_dict={} #count of each phrase category NP, VP ... | key: phrase category (e.g. NP) | value: count (e.g. 11)
-    self.span_wt_dict={} #identify the maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature
+    self.span_phrase_dict={} #identify the maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature
     self.phrase_signature_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
     self.debug_dict={}
     self.sent_tokens=sent_tokens
@@ -141,13 +141,7 @@ class parsing_2:
     signature_check=self.phrase_signature_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
 
 
-    if signature_check!=None and signature_check>=phrase_wt: 
-      # print("current_signature_key",current_signature_key,"signature_check",signature_check,"phrase_wt",phrase_wt)
-      # print("cat_span_ids",cat_span_ids)
-      # print("phrase_id",phrase_id)
-      return 
-      #return None #check if 
-    
+    if signature_check!=None and signature_check>=phrase_wt: return
 
     #self.phrase_signature_dict[current_signature_key]=phrase_wt
     #self.phrase_signature_dict[current_signature_key]=self.phrase_signature_dict.get(current_signature_key,0)+1
@@ -178,6 +172,12 @@ class parsing_2:
     #tmp_phrase_list.sort(key=lambda x:-self.phrase_dict[x]["wt"])
     temp_cat_index[phrase_cat]=tmp_phrase_list
     self.cat_end_index_dict[phrase_end]=temp_cat_index
+
+    span0=(phrase_start,phrase_end)
+    overall_temp_span_phrases=self.span_phrase_dict.get(span0,[])+[phrase_id] #add phrases corresponding to each span
+    overall_temp_span_phrases.sort(key=lambda x:-self.phrase_dict[x]["wt"]) #sort them by weight
+    self.span_phrase_dict[span0]=overall_temp_span_phrases[:self.max_n_phrases] #keep only the top n phrases per span
+
 
     for key_val0 in phrase_param_feat.items(): #e.g. missing=NP #need to exclude features not included in rules
       if self.features_used_in_rules.get(key_val0,False)==False and key_val0[0]!="missing": continue #exclude features not present in rules from indexing
