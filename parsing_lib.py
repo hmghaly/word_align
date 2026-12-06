@@ -85,6 +85,7 @@ class parsing_2:
     self.cat_span_dict={} #key: span+ category (NP,0,3) | value: IDs of phrases that fit in this span
     self.cat_counter_dict={} #count of each phrase category NP, VP ... | key: phrase category (e.g. NP) | value: count (e.g. 11)
     self.span_phrase_dict={} #identify the maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature
+    self.span_wt_dict={} #wight corresponding to top phrase in this span
     self.phrase_signature_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
     self.debug_dict={}
     self.sent_tokens=sent_tokens
@@ -177,7 +178,9 @@ class parsing_2:
     overall_temp_span_phrases=self.span_phrase_dict.get(span0,[])+[phrase_id] #add phrases corresponding to each span
     overall_temp_span_phrases.sort(key=lambda x:-self.phrase_dict[x]["wt"]) #sort them by weight
     self.span_phrase_dict[span0]=overall_temp_span_phrases[:self.max_n_phrases] #keep only the top n phrases per span
-
+    top_phrase_id=overall_temp_span_phrases[0]
+    top_phrase=self.phrase_dict[top_phrase_id]
+    self.span_wt_dict[span0]=top_phrase["wt"]
 
     for key_val0 in phrase_param_feat.items(): #e.g. missing=NP #need to exclude features not included in rules
       if self.features_used_in_rules.get(key_val0,False)==False and key_val0[0]!="missing": continue #exclude features not present in rules from indexing
