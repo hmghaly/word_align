@@ -139,7 +139,12 @@ class parsing_2:
     cat_span_ids=self.cat_span_dict.get(cur_cat_span,[]) #phrase IDs [NP_1,VP_2 ...] corresponding to current cat span (cat,start,end)
     current_signature_key=(phrase_cat,tuple(phrase_obj.get("children",[])))
     signature_check=self.phrase_signature_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
-    if signature_check!=None and signature_check>=phrase_wt: return None #check if 
+    
+    if signature_check!=None and signature_check>=phrase_wt: 
+      print("current_signature_key",current_signature_key,"signature_check",signature_check)
+      #return None #check if 
+    
+
     #self.phrase_signature_dict[current_signature_key]=phrase_wt
     #self.phrase_signature_dict[current_signature_key]=self.phrase_signature_dict.get(current_signature_key,0)+1
     #check if there is an existing phrase with higher weight in the current cat_span
