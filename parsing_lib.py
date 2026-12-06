@@ -141,7 +141,7 @@ class parsing_2:
     signature_check=self.phrase_signature_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
     if signature_check!=None and signature_check>=phrase_wt: return None #check if 
     #self.phrase_signature_dict[current_signature_key]=phrase_wt
-    self.phrase_signature_dict[current_signature_key]=self.phrase_signature_dict.get(current_signature_key,0)+1
+    #self.phrase_signature_dict[current_signature_key]=self.phrase_signature_dict.get(current_signature_key,0)+1
     #check if there is an existing phrase with higher weight in the current cat_span
     if len(cat_span_ids)>0: #if there are already phrases with higher weight in this cat_span
       last_phrase_id=cat_span_ids[-1]
@@ -149,6 +149,7 @@ class parsing_2:
       if phrase_wt<last_phrase_obj["wt"]: return None #we exclude adding any new phrase if its weight is less than the least weight in the cat_span
       #pass
     #there should be another check for children, to avoid having multiple phrases with the same children cat_spans
+    self.phrase_signature_dict[current_signature_key]=phrase_wt
 
     phrase_id=f"{phrase_cat}_{cat_count}"
     phrase_obj["id"]=phrase_id
