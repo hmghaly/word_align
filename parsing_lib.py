@@ -142,6 +142,7 @@ class parsing_2:
     
     if signature_check!=None and signature_check>=phrase_wt: 
       print("current_signature_key",current_signature_key,"signature_check",signature_check,"phrase_wt",phrase_wt)
+      print("cat_span_ids",cat_span_ids)
       #return None #check if 
     
 
