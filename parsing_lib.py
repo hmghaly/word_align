@@ -141,7 +141,7 @@ class parsing_2:
     signature_check=self.phrase_signature_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
     
     if signature_check!=None and signature_check>=phrase_wt: 
-      print("current_signature_key",current_signature_key,"signature_check",signature_check)
+      print("current_signature_key",current_signature_key,"signature_check",signature_check,"phrase_wt",phrase_wt)
       #return None #check if 
     
 
