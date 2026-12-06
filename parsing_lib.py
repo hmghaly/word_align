@@ -145,6 +145,7 @@ class parsing_2:
       print("current_signature_key",current_signature_key,"signature_check",signature_check,"phrase_wt",phrase_wt)
       print("cat_span_ids",cat_span_ids)
       print("phrase_id",phrase_id)
+      return 
       #return None #check if 
     
 
