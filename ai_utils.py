@@ -12,6 +12,32 @@ cur_model="gpt-5-nano-2025-08-07"
 chatgpt_api_key="XXX"
 
 
+
+
+#as of 13 Dec 2026
+latest_pricing_dict={'deepseek-flash': {'prompt_tokens': 3e-07, 'cached_tokens': 6e-09, 'completion_tokens': 1.2e-06}, 'deepseek-v4-pro': {'prompt_tokens': 1.32e-06, 'cached_tokens': 4.4e-08, 'completion_tokens': 3.96e-06}, '': {}, 'gpt-6.3-astra': {'prompt_tokens': 8e-06, 'cached_tokens': 4.0000000000000003e-07, 'completion_tokens': 4e-05}, 'gpt-6.2-sol': {'prompt_tokens': 2e-06, 'cached_tokens': 1.0000000000000001e-07, 'completion_tokens': 1e-05}, 'gpt-6.1-terra': {'prompt_tokens': 1e-06, 'cached_tokens': 5.0000000000000004e-08, 'completion_tokens': 5e-06}, 'gpt-6-luna': {'prompt_tokens': 1.0000000000000001e-07, 'cached_tokens': 1e-08, 'completion_tokens': 5e-07}, 'gpt-6.2-astra': {'prompt_tokens': 8e-06, 'cached_tokens': 4.0000000000000003e-07, 'completion_tokens': 4e-05}, 'gpt-6-astra': {'prompt_tokens': 1e-05, 'cached_tokens': 1e-06, 'completion_tokens': 5e-05}, 'gpt-6.1-sol': {'prompt_tokens': 2e-06, 'cached_tokens': 1.0000000000000001e-07, 'completion_tokens': 1e-05}, 'gpt-6-sol': {'prompt_tokens': 2e-06, 'cached_tokens': 2.0000000000000002e-07, 'completion_tokens': 1e-05}, 'gpt-5.6-sol': {'prompt_tokens': 5e-06, 'cached_tokens': 5e-07, 'completion_tokens': 3e-05}, 'gpt-5.6-terra': {'prompt_tokens': 2e-06, 'cached_tokens': 2.0000000000000002e-07, 'completion_tokens': 1.2e-05}, 'gpt-5.6-luna': {'prompt_tokens': 2.0000000000000002e-07, 'cached_tokens': 2e-08, 'completion_tokens': 1.2e-06}, 'gpt-5.5': {'prompt_tokens': 5e-06, 'cached_tokens': 5e-07, 'completion_tokens': 3e-05}, 'gpt-5.5-pro': {'prompt_tokens': 3e-05, 'completion_tokens': 0.00018}, 'gpt-5.4': {'prompt_tokens': 2.5e-06, 'cached_tokens': 2.5e-07, 'completion_tokens': 1.5e-05}, 'gpt-5.4-pro': {'prompt_tokens': 3e-05, 'completion_tokens': 0.00018}, 'gpt-5.4-mini': {'prompt_tokens': 7.5e-07, 'cached_tokens': 7.5e-08, 'completion_tokens': 4.5e-06}, 'gpt-5.4-nanoDeprecated': {'prompt_tokens': 2.0000000000000002e-07, 'cached_tokens': 2e-08, 'completion_tokens': 1.25e-06}, 'gpt-5.2': {'prompt_tokens': 1.75e-06, 'cached_tokens': 1.75e-07, 'completion_tokens': 1.4e-05}, 'gpt-5.2-pro': {'prompt_tokens': 2.1e-05, 'completion_tokens': 0.000168}, 'gpt-5.1Deprecated': {'prompt_tokens': 1.25e-06, 'cached_tokens': 1.25e-07, 'completion_tokens': 1e-05}, 'gpt-4.1Deprecated': {'prompt_tokens': 2e-06, 'cached_tokens': 5e-07, 'completion_tokens': 8e-06}, 'gpt-4.1-miniDeprecated': {'prompt_tokens': 4.0000000000000003e-07, 'cached_tokens': 1.0000000000000001e-07, 'completion_tokens': 1.6000000000000001e-06}, 'gpt-4oDeprecated': {'prompt_tokens': 2.5e-06, 'cached_tokens': 1.25e-06, 'completion_tokens': 1e-05}, 'gpt-4o-miniDeprecated': {'prompt_tokens': 1.5e-07, 'cached_tokens': 7.5e-08, 'completion_tokens': 6e-07}}
+
+pricing_workbook_link="https://docs.google.com/spreadsheets/d/1eG6xtk1DfMv8q21JJDIi57x5BPXSbrerd3ZjSBpZ0OY/edit?usp=sharing"
+#get the updated AI API pricing from the pricing workbook above
+def get_ai_pricing(pricing_wb_path,pricing_sheet_name="pricing"):
+  wb_obj0=pd.read_excel(pricing_sheet_fpath, None,keep_default_na=False,dtype=str)
+  sheet_row_list=wb_obj0["pricing"]
+  pricing_dict={}
+  cols_list=['prompt_tokens',"cached_tokens","completion_tokens"]
+  for index,item in sheet_row_list.iterrows():
+    row_dict=dict(item)
+    model_name=row_dict.get("model")
+    new_dict={}
+    for col0 in cols_list:
+      col_val=row_dict.get(col0)
+      try: col_val=float(col_val)
+      except: continue
+      new_dict[col0]=col_val/1000000
+    pricing_dict[model_name]=new_dict
+  return pricing_dict
+
+
+
 #max_completion_tokens
 # messages_list = [
 #     {"role": "system", "content": "You are a helpful assistant that speaks concisely and is an expert in Python programming."},

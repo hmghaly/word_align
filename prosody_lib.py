@@ -11,7 +11,7 @@ import numpy as np
 import soundfile as sf
 import parselmouth
 
-
+#================= Acoustics and prosody =============
 def extract_prosody(audio_path, whisper_json_path, output_path=None):
     # Load transcription and audio
     with open(whisper_json_path, encoding="utf-8") as f:
@@ -134,6 +134,70 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
             )
 
     return result
+
+
+
+prosody_prompt="""
+You are an expert in phonetics and prosody. Analyze the supplied acoustic information and produce an annotated version of the original utterance using compact inline XML-style prosodic markup.
+
+Infer the language and relevant characteristics from the JSON. Focus on universal prosodic phenomena rather than language-specific annotation systems.
+
+Annotate the following aspects where supported by the acoustic evidence:
+
+1. **Prosodic phrasing:** identify prosodic words, phrases, and larger intonational units using `<unit type="pw|phi|ip">...</unit>`.
+2. **Pitch movement:** identify meaningful rising, falling, level, rise-fall, or fall-rise contours using `<pitch contour="...">...</pitch>`.
+3. **Stress and prominence:** mark perceptually prominent words or syllables using `<stress level="primary|secondary">...</stress>` or `<prominence level="strong">...</prominence>`.
+4. **Pitch accents:** mark salient pitch events using `<accent type="..."/>` immediately before the associated word or syllable, where appropriate.
+5. **Tonal patterns:** where relevant, represent identifiable syllable-level tonal patterns using `<syllable tone="...">...</syllable>`, distinguishing lexical tone from larger-scale intonation whenever possible.
+6. **Boundaries:** mark prosodic boundaries using `<break index="1|2|3|4"/>` and boundary pitch events using `<boundary type="..."/>`.
+7. **Pauses:** represent acoustically observed pauses using `<pause duration="..."/>`, with duration in seconds.
+
+Use opening and closing tags for events spanning text, and self-closing tags for events anchored at a particular position. Place accent tags immediately before their associated words; place break and boundary tags immediately after the relevant word or unit.
+
+**Important constraints:**
+- Preserve the original transcription, wording, word order, and punctuation exactly. Only insert markup.
+- Distinguish acoustic observations from phonological interpretations. A rising F0 contour does not automatically constitute a pitch accent or boundary tone.
+- Do not infer stress, prominence, or boundaries from syntax or meaning alone.
+- Do not equate pauses with prosodic boundaries; they are distinct phenomena.
+- Do not conflate lexical tone with intonational pitch movement.
+- Use the available F0, intensity, duration, voicing, and pause measurements as evidence. Account for missing or unreliable measurements.
+- Avoid redundant or speculative annotations. When evidence is insufficient, omit the event rather than guessing.
+- Use nested spans where possible and maintain consistent event anchoring.
+
+Return only well-formed XML in the following general structure:
+
+`<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
+
+Use the supplied acoustic JSON as the primary evidence for your analysis.
+"""
+
+#====================== Transcription ============== 
+#Transcribe using Whisper
+def whisper_transcribe(ai_client,audio_path,params={}):
+  with open(audio_path, "rb") as audio_file:
+      response = ai_client.audio.transcriptions.create(
+          model="whisper-1",
+          file=audio_file,
+          response_format="verbose_json",  # Mandatory for granular timestamps
+          timestamp_granularities=["word"] # Enables word-level data
+      )
+  response_json=response.model_dump_json()
+  response_dict=json.loads(response_json)
+  return response_dict
+
+
+
+#simplify Whisper output
+def simplify_transcription(transcription_dict,n_decimals=4):
+  new_transcription_dict={}
+  new_transcription_dict["text"]=transcription_dict["text"]
+  new_word_obj_list=[]
+  for wd0 in transcription_dict["words"]:
+    obj0={"word":wd0["word"],"start":round(wd0["start"],n_decimals),"end":round(wd0["end"],n_decimals)}
+    new_word_obj_list.append(obj0)
+  new_transcription_dict["words"]=new_word_obj_list
+  return new_transcription_dict
+
 
 
 #Full process
@@ -721,36 +785,3 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
 #     return result
 
 
-prosody_prompt="""
-You are an expert in phonetics and prosody. Analyze the supplied acoustic information and produce an annotated version of the original utterance using compact inline XML-style prosodic markup.
-
-Infer the language and relevant characteristics from the JSON. Focus on universal prosodic phenomena rather than language-specific annotation systems.
-
-Annotate the following aspects where supported by the acoustic evidence:
-
-1. **Prosodic phrasing:** identify prosodic words, phrases, and larger intonational units using `<unit type="pw|phi|ip">...</unit>`.
-2. **Pitch movement:** identify meaningful rising, falling, level, rise-fall, or fall-rise contours using `<pitch contour="...">...</pitch>`.
-3. **Stress and prominence:** mark perceptually prominent words or syllables using `<stress level="primary|secondary">...</stress>` or `<prominence level="strong">...</prominence>`.
-4. **Pitch accents:** mark salient pitch events using `<accent type="..."/>` immediately before the associated word or syllable, where appropriate.
-5. **Tonal patterns:** where relevant, represent identifiable syllable-level tonal patterns using `<syllable tone="...">...</syllable>`, distinguishing lexical tone from larger-scale intonation whenever possible.
-6. **Boundaries:** mark prosodic boundaries using `<break index="1|2|3|4"/>` and boundary pitch events using `<boundary type="..."/>`.
-7. **Pauses:** represent acoustically observed pauses using `<pause duration="..."/>`, with duration in seconds.
-
-Use opening and closing tags for events spanning text, and self-closing tags for events anchored at a particular position. Place accent tags immediately before their associated words; place break and boundary tags immediately after the relevant word or unit.
-
-**Important constraints:**
-- Preserve the original transcription, wording, word order, and punctuation exactly. Only insert markup.
-- Distinguish acoustic observations from phonological interpretations. A rising F0 contour does not automatically constitute a pitch accent or boundary tone.
-- Do not infer stress, prominence, or boundaries from syntax or meaning alone.
-- Do not equate pauses with prosodic boundaries; they are distinct phenomena.
-- Do not conflate lexical tone with intonational pitch movement.
-- Use the available F0, intensity, duration, voicing, and pause measurements as evidence. Account for missing or unreliable measurements.
-- Avoid redundant or speculative annotations. When evidence is insufficient, omit the event rather than guessing.
-- Use nested spans where possible and maintain consistent event anchoring.
-
-Return only well-formed XML in the following general structure:
-
-`<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
-
-Use the supplied acoustic JSON as the primary evidence for your analysis.
-"""
