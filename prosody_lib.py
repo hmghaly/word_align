@@ -1,0 +1,590 @@
+import json
+import numpy as np
+import soundfile as sf
+import parselmouth
+
+from pathlib import Path
+
+
+def extract_acoustic_info(
+    audio_path,
+    whisper_json_path,
+    output_json_path=None,
+    config=None
+):
+    """
+    Extract compact acoustic features from an audio file and
+    Whisper word-level transcription.
+
+    Parameters
+    ----------
+    audio_path : str
+        Path to WAV, FLAC, MP3 (if supported by SoundFile), etc.
+    whisper_json_path : str
+        Path to Whisper JSON containing a 'words' array.
+    output_json_path : str, optional
+        Where to save the expanded JSON. If omitted, no file is saved.
+    config : dict, optional
+        Acoustic extraction settings.
+
+    Returns
+    -------
+    dict
+        Expanded JSON-compatible acoustic representation.
+    """
+
+    # ---------------------------------------------------------
+    # 1. Configuration
+    # ---------------------------------------------------------
+
+    defaults = {
+        "frame_step": 0.01,          # 10 ms
+        "frame_length": 0.025,       # 25 ms for RMS
+        "pitch_floor": 60,
+        "pitch_ceiling": 500,
+        "pitch_time_step": 0.01,
+        "intensity_time_step": 0.01,
+        "contour_points": 7,
+        "min_voiced_frames": 3,
+        "silence_margin_db": 8,
+        "max_pause_search": 1.5,
+        "min_pause_duration": 0.03
+    }
+
+    cfg = {**defaults, **(config or {})}
+
+    # ---------------------------------------------------------
+    # 2. Load Whisper JSON
+    # ---------------------------------------------------------
+
+    with open(whisper_json_path, "r", encoding="utf-8") as f:
+        whisper = json.load(f)
+
+    if "words" not in whisper:
+        raise ValueError(
+            "Expected a word-level Whisper JSON with a 'words' array."
+        )
+
+    words = []
+
+    for i, w in enumerate(whisper["words"]):
+        start = float(w["start"])
+        end = float(w["end"])
+
+        if end <= start:
+            # Preserve zero-duration tokens in the source data,
+            # but do not calculate acoustic features for them.
+            words.append({
+                "id": i,
+                "text": w.get("word", w.get("text", "")),
+                "start": start,
+                "end": end,
+                "duration": 0.0,
+                "valid_interval": False
+            })
+            continue
+
+        words.append({
+            "id": i,
+            "text": w.get("word", w.get("text", "")),
+            "start": start,
+            "end": end,
+            "duration": end - start,
+            "valid_interval": True
+        })
+
+    # ---------------------------------------------------------
+    # 3. Load audio
+    # ---------------------------------------------------------
+
+    audio, sample_rate = sf.read(audio_path)
+
+    if audio.ndim == 2:
+        audio = np.mean(audio, axis=1)
+
+    audio = audio.astype(np.float64)
+
+    duration = len(audio) / sample_rate
+
+    if len(audio) == 0:
+        raise ValueError("The audio file is empty.")
+
+    # ---------------------------------------------------------
+    # 4. Create Praat Sound object
+    # ---------------------------------------------------------
+
+    sound = parselmouth.Sound(audio, sampling_frequency=sample_rate)
+
+    # ---------------------------------------------------------
+    # 5. Extract F0 using Praat autocorrelation
+    # ---------------------------------------------------------
+
+    pitch = sound.to_pitch_ac(
+        time_step=cfg["pitch_time_step"],
+        pitch_floor=cfg["pitch_floor"],
+        pitch_ceiling=cfg["pitch_ceiling"]
+    )
+
+    pitch_times = np.asarray(pitch.xs())
+    pitch_values = np.asarray(
+        pitch.selected_array["frequency"]
+    )
+
+    # Unvoiced frames are represented as zero by Praat.
+    pitch_values = np.where(
+        pitch_values > 0,
+        pitch_values,
+        np.nan
+    )
+
+    valid_pitch = np.isfinite(pitch_values)
+
+    if np.any(valid_pitch):
+        speaker_f0_median = float(
+            np.nanmedian(pitch_values)
+        )
+    else:
+        speaker_f0_median = None
+
+    # ---------------------------------------------------------
+    # 6. Extract intensity
+    # ---------------------------------------------------------
+
+    intensity = sound.to_intensity(
+        time_step=cfg["intensity_time_step"],
+        subtract_mean=True
+    )
+
+    intensity_times = np.asarray(intensity.xs())
+    intensity_values = np.asarray(
+        intensity.values[0]
+    )
+
+    intensity_values = np.where(
+        np.isfinite(intensity_values),
+        intensity_values,
+        np.nan
+    )
+
+    # ---------------------------------------------------------
+    # 7. Calculate short-time RMS energy
+    # ---------------------------------------------------------
+
+    step = cfg["frame_step"]
+    frame_length = cfg["frame_length"]
+
+    frame_size = max(1, int(round(frame_length * sample_rate)))
+    hop_size = max(1, int(round(step * sample_rate)))
+
+    rms_values = []
+    rms_times = []
+
+    for start_sample in range(
+        0,
+        len(audio) - frame_size + 1,
+        hop_size
+    ):
+        frame = audio[
+            start_sample:start_sample + frame_size
+        ]
+
+        rms = np.sqrt(np.mean(frame ** 2))
+
+        rms_values.append(rms)
+        rms_times.append(
+            (start_sample + frame_size / 2) / sample_rate
+        )
+
+    rms_values = np.asarray(rms_values)
+    rms_times = np.asarray(rms_times)
+
+    eps = 1e-10
+
+    rms_db = 20 * np.log10(rms_values + eps)
+
+    # Estimate a recording-level low-energy threshold.
+    noise_floor_db = float(np.percentile(rms_db, 10))
+    max_rms_db = float(np.max(rms_db))
+
+    silence_threshold_db = max(
+        noise_floor_db + cfg["silence_margin_db"],
+        max_rms_db - 45
+    )
+
+    silence_frames = rms_db < silence_threshold_db
+
+    # ---------------------------------------------------------
+    # 8. Helper functions
+    # ---------------------------------------------------------
+
+    def rounded(value, digits=2):
+        if value is None:
+            return None
+
+        if isinstance(value, (float, np.floating)):
+            if not np.isfinite(value):
+                return None
+            return round(float(value), digits)
+
+        return value
+
+    def summarize(values):
+        values = np.asarray(values, dtype=float)
+        values = values[np.isfinite(values)]
+
+        if len(values) == 0:
+            return {
+                "mean": None,
+                "median": None,
+                "min": None,
+                "max": None,
+                "std": None,
+                "p10": None,
+                "p90": None
+            }
+
+        return {
+            "mean": rounded(np.mean(values)),
+            "median": rounded(np.median(values)),
+            "min": rounded(np.min(values)),
+            "max": rounded(np.max(values)),
+            "std": rounded(np.std(values)),
+            "p10": rounded(np.percentile(values, 10)),
+            "p90": rounded(np.percentile(values, 90))
+        }
+
+    def get_contour(times, values, start, end, reference):
+        """
+        Return normalized semitone samples across an interval.
+        A sample is None when there is no nearby voiced frame.
+        """
+
+        mask = (
+            (times >= start) &
+            (times <= end) &
+            np.isfinite(values)
+        )
+
+        t = times[mask]
+        v = values[mask]
+
+        if len(v) < cfg["min_voiced_frames"]:
+            return [None] * cfg["contour_points"]
+
+        # Convert to semitones relative to speaker median F0.
+        st = 12 * np.log2(v / reference)
+
+        targets = np.linspace(
+            start,
+            end,
+            cfg["contour_points"]
+        )
+
+        contour = []
+
+        for target in targets:
+            nearest = np.argmin(np.abs(t - target))
+
+            if abs(t[nearest] - target) <= 0.04:
+                contour.append(rounded(st[nearest]))
+            else:
+                contour.append(None)
+
+        return contour
+
+    def calculate_slope(times, values, start, end, reference):
+        mask = (
+            (times >= start) &
+            (times <= end) &
+            np.isfinite(values)
+        )
+
+        t = times[mask]
+        v = values[mask]
+
+        if len(v) < cfg["min_voiced_frames"]:
+            return None
+
+        st = 12 * np.log2(v / reference)
+
+        slope = np.polyfit(t, st, 1)[0]
+
+        return rounded(slope)
+
+    def pause_after(word_end, next_start):
+        """
+        Measure the gap following a word and estimate how much
+        of that gap is low-energy silence.
+
+        This cannot detect pauses hidden inside continuous
+        Whisper word intervals.
+        """
+
+        limit = min(
+            next_start if next_start is not None else duration,
+            word_end + cfg["max_pause_search"],
+            duration
+        )
+
+        gap_duration = max(0.0, limit - word_end)
+
+        if gap_duration <= 0:
+            return {
+                "gap_duration": 0.0,
+                "silence_duration": 0.0
+            }
+
+        mask = (
+            (rms_times >= word_end) &
+            (rms_times < limit)
+        )
+
+        times = rms_times[mask]
+        silent = silence_frames[mask]
+
+        if len(times) == 0:
+            return {
+                "gap_duration": rounded(gap_duration),
+                "silence_duration": 0.0
+            }
+
+        # Count consecutive low-energy frames from the
+        # beginning of the gap.
+        count = 0
+
+        for is_silent in silent:
+            if is_silent:
+                count += 1
+            else:
+                break
+
+        silence_duration = count * step
+
+        if silence_duration < cfg["min_pause_duration"]:
+            silence_duration = 0.0
+
+        return {
+            "gap_duration": rounded(gap_duration),
+            "silence_duration": rounded(silence_duration)
+        }
+
+    # ---------------------------------------------------------
+    # 9. Recording-level intensity reference
+    # ---------------------------------------------------------
+
+    active_intensity = intensity_values[
+        np.isfinite(intensity_values)
+    ]
+
+    recording_intensity_median = (
+        float(np.median(active_intensity))
+        if len(active_intensity) else None
+    )
+
+    # ---------------------------------------------------------
+    # 10. Calculate features for each word
+    # ---------------------------------------------------------
+
+    acoustic_words = []
+
+    for i, word in enumerate(words):
+
+        start = word["start"]
+        end = word["end"]
+
+        if not word["valid_interval"]:
+            acoustic_words.append({
+                **word,
+                "acoustic": None,
+                "quality": {
+                    "status": "invalid_or_zero_duration_interval"
+                }
+            })
+            continue
+
+        # Restrict analysis to the word interval.
+        f0_mask = (
+            (pitch_times >= start) &
+            (pitch_times <= end)
+        )
+
+        f0_t = pitch_times[f0_mask]
+        f0 = pitch_values[f0_mask]
+
+        voiced = f0[np.isfinite(f0)]
+
+        voiced_ratio = (
+            len(voiced) / len(f0)
+            if len(f0) else 0.0
+        )
+
+        # F0 statistics.
+        f0_stats = summarize(voiced)
+
+        # Normalize pitch to speaker median.
+        if (
+            speaker_f0_median is not None
+            and len(voiced) > 0
+        ):
+            f0_st = 12 * np.log2(
+                voiced / speaker_f0_median
+            )
+
+            f0_range_st = (
+                12 * np.log2(np.max(voiced) / np.min(voiced))
+                if np.min(voiced) > 0 else None
+            )
+
+            contour = get_contour(
+                pitch_times,
+                pitch_values,
+                start,
+                end,
+                speaker_f0_median
+            )
+
+            slope = calculate_slope(
+                pitch_times,
+                pitch_values,
+                start,
+                end,
+                speaker_f0_median
+            )
+
+        else:
+            f0_st = np.array([])
+            f0_range_st = None
+            contour = [None] * cfg["contour_points"]
+            slope = None
+
+        # Intensity statistics.
+        intensity_mask = (
+            (intensity_times >= start) &
+            (intensity_times <= end)
+        )
+
+        word_intensity = intensity_values[intensity_mask]
+
+        intensity_stats = summarize(word_intensity)
+
+        relative_intensity = None
+
+        if (
+            recording_intensity_median is not None
+            and intensity_stats["mean"] is not None
+        ):
+            relative_intensity = rounded(
+                intensity_stats["mean"] -
+                recording_intensity_median
+            )
+
+        # RMS statistics.
+        rms_mask = (
+            (rms_times >= start) &
+            (rms_times <= end)
+        )
+
+        word_rms = rms_values[rms_mask]
+
+        rms_stats = summarize(word_rms)
+
+        # Pause following this word.
+        next_start = (
+            words[i + 1]["start"]
+            if i + 1 < len(words)
+            else duration
+        )
+
+        pause = pause_after(end, next_start)
+
+        acoustic_words.append({
+            **word,
+
+            "pause_after": pause,
+
+            "acoustic": {
+                "f0": {
+                    **f0_stats,
+                    "voiced_ratio": rounded(voiced_ratio, 3),
+                    "range_semitones": rounded(f0_range_st),
+                    "mean_semitones_from_speaker_median": (
+                        rounded(np.mean(f0_st))
+                        if len(f0_st) else None
+                    ),
+                    "slope_semitones_per_second": slope,
+                    "contour_semitones": contour
+                },
+
+                "intensity_db": {
+                    **intensity_stats,
+                    "relative_to_recording_median": relative_intensity
+                },
+
+                "rms": {
+                    "mean": rms_stats["mean"],
+                    "max": rms_stats["max"],
+                    "min": rms_stats["min"]
+                }
+            },
+
+            "quality": {
+                "status": "ok",
+                "f0_reliable": (
+                    len(voiced) >= cfg["min_voiced_frames"]
+                    and voiced_ratio >= 0.3
+                ),
+                "voiced_frames": int(len(voiced)),
+                "total_f0_frames": int(len(f0))
+            }
+        })
+
+    # ---------------------------------------------------------
+    # 11. Build expanded JSON
+    # ---------------------------------------------------------
+
+    result = {
+        "metadata": {
+            "audio_file": str(audio_path),
+            "transcription_file": str(whisper_json_path),
+            "duration": rounded(duration, 3),
+            "sample_rate": int(sample_rate),
+            "language": whisper.get("language"),
+            "text": whisper.get("text"),
+            "speaker_f0_median_hz": rounded(speaker_f0_median),
+            "recording_intensity_median_db": rounded(
+                recording_intensity_median
+            ),
+            "analysis_frame_step_ms": round(step * 1000),
+            "pitch_method": "Praat autocorrelation",
+            "intensity_method": "Praat intensity",
+            "rms_method": "short-time RMS",
+            "silence_threshold_db": rounded(
+                silence_threshold_db
+            )
+        },
+
+        "words": acoustic_words,
+
+        "config": cfg
+    }
+
+    # ---------------------------------------------------------
+    # 12. Save JSON
+    # ---------------------------------------------------------
+
+    if output_json_path is not None:
+        output_path = Path(output_json_path)
+        output_path.parent.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(
+                result,
+                f,
+                ensure_ascii=False,
+                indent=2
+            )
+
+    return result
