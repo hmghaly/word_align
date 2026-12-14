@@ -200,148 +200,194 @@ def simplify_transcription(transcription_dict,n_decimals=4):
 
 #============== Prosodic annotation ===========
 
-prosody_prompt0="""
-You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and annotate the original utterance using inline XML-style markup. Infer the language and relevant characteristics from the data.
-
-Annotate supported prosodic phrasing, pitch contours, stress, prominence, pitch accents, lexical tones, boundaries, and pauses using the following tags
-
-- <unit type="pw|phi|ip">...</unit>
-- <pitch contour="rising|falling|level|rise-fall|fall-rise">...</pitch>
-- <stress level="primary|secondary">...</stress>
-- <prominence level="strong">...</prominence>
-- <accent type="..."/>
-- <syllable tone="...">...</syllable>
-- <break index="1|2|3|4"/>
-- <boundary type="..."/>
-- <pause duration="..."/>
-
-Interpret pitch samples as relative F0 measurements and consider their sequence and voiced ratio. Treat intensity and duration as supporting evidence rather than proof of stress. Account for missing measurements, unreliable pitch, and short or zero-duration segments. Distinguish lexical tone from intonation.
-
-Preserve the original transcription, word order, and punctuation exactly. Only insert markup. Do not infer prosody from syntax or meaning alone. A pause does not necessarily indicate a prosodic boundary, and a boundary does not require a pause. Avoid speculative or redundant annotations and omit events when evidence is insufficient.
-
-Use nested spans where appropriate. Place accents before their associated units and boundary and pause markers after them.
-
-If a separate example system prompt is available, refer to it for output style and formatting. Follow the instructions in this prompt for the actual analysis.
-
-Return only well-formed XML in the following structure
-
-`<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
-"""
-
-
-prosody_example0="""
-<prosody version="1.0" language="zh">
-  <text>
-    <unit type="ip">
-      这个知识点
-      <pitch contour="rising">没有</pitch>
-      讲
-      <pause duration="0.77"/>
-      不考。
-    </unit>
-  </text>
-</prosody>
-"""
-
 prosody_prompt="""
-You are an expert in phonetics and prosody. Analyze the supplied acoustic information and produce an annotated version of the original utterance using compact inline XML-style prosodic markup.
+You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and annotate only prosodic boundaries relevant to utterance segmentation and grouping.
 
-Infer the language and relevant characteristics from the JSON. Focus on universal prosodic phenomena rather than language-specific annotation systems.
+Use the following tag immediately after the word at each identified boundary
 
-Annotate the following aspects where supported by the acoustic evidence:
+`<boundary break_index="0|1|2|3|4" tone="rising|falling|level|none" pause_after="seconds"/>`
 
-1. **Prosodic phrasing:** identify prosodic words, phrases, and larger intonational units using `<unit type="pw|phi|ip">...</unit>`.
-2. **Pitch movement:** identify meaningful rising, falling, level, rise-fall, or fall-rise contours using `<pitch contour="...">...</pitch>`.
-3. **Stress and prominence:** mark perceptually prominent words or syllables using `<stress level="primary|secondary">...</stress>` or `<prominence level="strong">...</prominence>`.
-4. **Pitch accents:** mark salient pitch events using `<accent type="..."/>` immediately before the associated word or syllable, where appropriate.
-5. **Tonal patterns:** where relevant, represent identifiable syllable-level tonal patterns using `<syllable tone="...">...</syllable>`, distinguishing lexical tone from larger-scale intonation whenever possible.
-6. **Boundaries:** mark prosodic boundaries using `<break index="1|2|3|4"/>` and boundary pitch events using `<boundary type="..."/>`.
-7. **Pauses:** represent acoustically observed pauses using `<pause duration="..."/>`, with duration in seconds.
+Use ToBI break indices to represent boundary strength. Consider pitch movement, duration, intensity, voicing, and pauses as acoustic evidence. Distinguish ordinary word transitions from intermediate and intonational phrase boundaries. A pause alone does not establish a boundary, and a boundary does not require a pause.
 
-Use opening and closing tags for events spanning text, and self-closing tags for events anchored at a particular position. Place accent tags immediately before their associated words; place break and boundary tags immediately after the relevant word or unit.
+Annotate only perceptually supported boundaries. Do not infer them from syntax or meaning alone. Account for missing and unreliable measurements. Preserve the original transcription, word order, and punctuation exactly. Only insert boundary tags.
 
-**Important constraints:**
-- Preserve the original transcription, wording, word order, and punctuation exactly. Only insert markup.
-- Distinguish acoustic observations from phonological interpretations. A rising F0 contour does not automatically constitute a pitch accent or boundary tone.
-- Do not infer stress, prominence, or boundaries from syntax or meaning alone.
-- Do not equate pauses with prosodic boundaries; they are distinct phenomena.
-- Do not conflate lexical tone with intonational pitch movement.
-- Use the available F0, intensity, duration, voicing, and pause measurements as evidence. Account for missing or unreliable measurements.
-- Avoid redundant or speculative annotations. When evidence is insufficient, omit the event rather than guessing.
-- Use nested spans where possible and maintain consistent event anchoring.
-
-Return only well-formed XML in the following general structure:
-
-`<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
-
-Use the supplied acoustic JSON as the primary evidence for your analysis.
-"""
-
-
-prosody_prompt1="""
-You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and produce an annotated version of the original utterance using compact inline XML-style prosodic markup.
-
-Infer the language and relevant prosodic characteristics from the JSON. Use the acoustic measurements as your primary evidence, not grammatical structure or semantic expectations.
-
-**Interpret the acoustic fields as follows:**
-- `word`: the original transcription unit; it may represent a word, character, or syllable depending on the language and transcription.
-- `start_time`, `end_time`, `duration`: timing and segment duration.
-- `pitch_contour_semitones`: up to five sequential F0 samples within the unit, expressed in semitones relative to the speaker's median F0. Positive values indicate higher-than-median pitch; negative values indicate lower-than-median pitch. `null` means unavailable or unreliable.
-- `voiced_ratio`: proportion of frames with detected voicing. Low values indicate that pitch estimates may be unreliable.
-- `relative_intensity_db`: average intensity relative to the recording median. Use comparatively, not as an absolute measure of loudness.
-- `pause_after_seconds`: estimated duration of low-energy audio immediately following the unit. This is an acoustic silence estimate, not necessarily a prosodic boundary.
-
-**Annotate where supported by the evidence:**
-1. Prosodic phrasing: `<unit type="pw|phi|ip">...</unit>`.
-2. Meaningful pitch contours: `<pitch contour="rising|falling|level|rise-fall|fall-rise">...</pitch>`.
-3. Stress and prominence: `<stress level="primary|secondary">...</stress>` or `<prominence level="strong">...</prominence>`.
-4. Salient pitch accents: `<accent type="..."/>` immediately before the associated word or syllable.
-5. Lexical tones, where relevant: `<syllable tone="...">...</syllable>`, distinguishing lexical tone from intonational pitch movement.
-6. Prosodic boundaries: `<break index="1|2|3|4"/>` and, where supported, `<boundary type="..."/>` immediately after the relevant word or unit.
-7. Acoustic pauses: `<pause duration="..."/>` immediately after the relevant word, using the measured duration in seconds.
-
-**Analysis constraints:**
-- Evaluate pitch contours using the sequence of available F0 samples, not isolated values. Account for missing samples and low voiced ratios; do not reconstruct unavailable pitch.
-- Interpret pitch relative to the speaker's median, not as absolute pitch. Small fluctuations do not necessarily indicate meaningful contours or accents.
-- Use intensity and duration only as supporting evidence for prominence; neither alone establishes stress.
-- Treat zero-duration units and very short segments cautiously. Do not assign them independent prosodic properties without evidence.
-- In tonal languages, distinguish lexical tone from phrase-level intonation. Do not infer lexical tones solely from sparse or unreliable F0 samples.
-- A measured pause supports an acoustic pause annotation, but does not automatically establish a prosodic boundary. Conversely, a boundary may occur without silence.
-- Do not infer prosodic events from syntax or meaning alone. Avoid redundant or speculative annotations.
-- Preserve the original transcription, wording, word order, and punctuation exactly. Only insert markup.
-- Use nested spans where appropriate and keep event placement consistent.
-
-Return only well-formed XML in this structure:
-
-`<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
-
-Use conservative annotations: when the acoustic evidence is insufficient, omit the event rather than guess.
-"""
-
-prosody_prompt2="""
-You are an expert in phonetics and prosody. Analyze the acoustic JSON and annotate the original utterance using inline XML-style markup. Infer the language and interpret the measurements according to their field names.
-
-Annotate supported prosodic phrasing, pitch contours, stress, prominence, pitch accents, lexical tones, boundaries, and pauses using:
-
-- `<unit type="pw|phi|ip">...</unit>`
-- `<pitch contour="rising|falling|level|rise-fall|fall-rise">...</pitch>`
-- `<stress level="primary|secondary">...</stress>`
-- `<prominence level="strong">...</prominence>`
-- `<accent type="..."/>`
-- `<syllable tone="...">...</syllable>`
-- `<break index="1|2|3|4"/>`
-- `<boundary type="..."/>`
-- `<pause duration="..."/>`
-
-Preserve the original text, word order, and punctuation exactly. Only insert markup.
-
-Use F0 sequences to identify pitch movement, considering missing values and `voiced_ratio`. Treat intensity and duration as supporting evidence, not proof of stress. Account for unreliable or zero-duration segments. In tonal languages, distinguish lexical tone from intonation.
-
-Do not infer prosody from syntax or meaning alone. A pause does not necessarily indicate a boundary, and a boundary does not require a pause. Avoid speculative or redundant annotations. Omit events unsupported by acoustic evidence.
-
-Use nested spans where appropriate. Place accents before their associated units and boundaries and pauses after them.
-
-Return only well-formed XML:
+If an example system prompt is available, refer to it for output formatting. Return only well-formed XML in the following structure
 
 `<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
 """
+
+# prosody_prompt="""
+# You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and annotate only prosodic cues relevant to utterance segmentation and grouping.
+
+# Use these tags
+
+# - `<unit type="pw|phi|ip">...</unit>` for prosodic words, phonological phrases, and intonational phrases
+# - `<boundary strength="weak|medium|strong" tone="rising|falling|level|none" pause="seconds"/>` for boundaries after the preceding unit
+# - `<prominence level="strong">...</prominence>` for acoustically prominent words
+
+# Use pitch, duration, intensity, voicing, and pauses as evidence. Distinguish meaningful boundary cues from ordinary pitch variation. Do not equate pauses with boundaries or infer boundaries from syntax or meaning alone. Consider missing and unreliable measurements. Annotate conservatively and omit unsupported cues.
+
+# Preserve the original transcription, word order, and punctuation exactly. Only insert markup. If an example system prompt is available, refer to it for output formatting.
+
+# Return only well-formed XML in the following structure
+
+# `<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
+# """
+
+# prosody_example="""
+# <prosody version="1.0" language="zh">
+#   <text>
+#     <unit type="ip">
+#       <unit type="phi">这个知识点没有讲</unit>
+#       <boundary strength="strong" tone="none" pause="0.77"/>
+#       <unit type="phi">不考。</unit>
+#     </unit>
+#   </text>
+# </prosody>
+# """
+
+# prosody_prompt0="""
+# You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and annotate the original utterance using inline XML-style markup. Infer the language and relevant characteristics from the data.
+
+# Annotate supported prosodic phrasing, pitch contours, stress, prominence, pitch accents, lexical tones, boundaries, and pauses using the following tags
+
+# - <unit type="pw|phi|ip">...</unit>
+# - <pitch contour="rising|falling|level|rise-fall|fall-rise">...</pitch>
+# - <stress level="primary|secondary">...</stress>
+# - <prominence level="strong">...</prominence>
+# - <accent type="..."/>
+# - <syllable tone="...">...</syllable>
+# - <break index="1|2|3|4"/>
+# - <boundary type="..."/>
+# - <pause duration="..."/>
+
+# Interpret pitch samples as relative F0 measurements and consider their sequence and voiced ratio. Treat intensity and duration as supporting evidence rather than proof of stress. Account for missing measurements, unreliable pitch, and short or zero-duration segments. Distinguish lexical tone from intonation.
+
+# Preserve the original transcription, word order, and punctuation exactly. Only insert markup. Do not infer prosody from syntax or meaning alone. A pause does not necessarily indicate a prosodic boundary, and a boundary does not require a pause. Avoid speculative or redundant annotations and omit events when evidence is insufficient.
+
+# Use nested spans where appropriate. Place accents before their associated units and boundary and pause markers after them.
+
+# If a separate example system prompt is available, refer to it for output style and formatting. Follow the instructions in this prompt for the actual analysis.
+
+# Return only well-formed XML in the following structure
+
+# `<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
+# """
+
+
+# prosody_example0="""
+# <prosody version="1.0" language="zh">
+#   <text>
+#     <unit type="ip">
+#       这个知识点
+#       <pitch contour="rising">没有</pitch>
+#       讲
+#       <pause duration="0.77"/>
+#       不考。
+#     </unit>
+#   </text>
+# </prosody>
+# """
+
+# prosody_prompt="""
+# You are an expert in phonetics and prosody. Analyze the supplied acoustic information and produce an annotated version of the original utterance using compact inline XML-style prosodic markup.
+
+# Infer the language and relevant characteristics from the JSON. Focus on universal prosodic phenomena rather than language-specific annotation systems.
+
+# Annotate the following aspects where supported by the acoustic evidence:
+
+# 1. **Prosodic phrasing:** identify prosodic words, phrases, and larger intonational units using `<unit type="pw|phi|ip">...</unit>`.
+# 2. **Pitch movement:** identify meaningful rising, falling, level, rise-fall, or fall-rise contours using `<pitch contour="...">...</pitch>`.
+# 3. **Stress and prominence:** mark perceptually prominent words or syllables using `<stress level="primary|secondary">...</stress>` or `<prominence level="strong">...</prominence>`.
+# 4. **Pitch accents:** mark salient pitch events using `<accent type="..."/>` immediately before the associated word or syllable, where appropriate.
+# 5. **Tonal patterns:** where relevant, represent identifiable syllable-level tonal patterns using `<syllable tone="...">...</syllable>`, distinguishing lexical tone from larger-scale intonation whenever possible.
+# 6. **Boundaries:** mark prosodic boundaries using `<break index="1|2|3|4"/>` and boundary pitch events using `<boundary type="..."/>`.
+# 7. **Pauses:** represent acoustically observed pauses using `<pause duration="..."/>`, with duration in seconds.
+
+# Use opening and closing tags for events spanning text, and self-closing tags for events anchored at a particular position. Place accent tags immediately before their associated words; place break and boundary tags immediately after the relevant word or unit.
+
+# **Important constraints:**
+# - Preserve the original transcription, wording, word order, and punctuation exactly. Only insert markup.
+# - Distinguish acoustic observations from phonological interpretations. A rising F0 contour does not automatically constitute a pitch accent or boundary tone.
+# - Do not infer stress, prominence, or boundaries from syntax or meaning alone.
+# - Do not equate pauses with prosodic boundaries; they are distinct phenomena.
+# - Do not conflate lexical tone with intonational pitch movement.
+# - Use the available F0, intensity, duration, voicing, and pause measurements as evidence. Account for missing or unreliable measurements.
+# - Avoid redundant or speculative annotations. When evidence is insufficient, omit the event rather than guessing.
+# - Use nested spans where possible and maintain consistent event anchoring.
+
+# Return only well-formed XML in the following general structure:
+
+# `<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
+
+# Use the supplied acoustic JSON as the primary evidence for your analysis.
+# """
+
+
+# prosody_prompt1="""
+# You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and produce an annotated version of the original utterance using compact inline XML-style prosodic markup.
+
+# Infer the language and relevant prosodic characteristics from the JSON. Use the acoustic measurements as your primary evidence, not grammatical structure or semantic expectations.
+
+# **Interpret the acoustic fields as follows:**
+# - `word`: the original transcription unit; it may represent a word, character, or syllable depending on the language and transcription.
+# - `start_time`, `end_time`, `duration`: timing and segment duration.
+# - `pitch_contour_semitones`: up to five sequential F0 samples within the unit, expressed in semitones relative to the speaker's median F0. Positive values indicate higher-than-median pitch; negative values indicate lower-than-median pitch. `null` means unavailable or unreliable.
+# - `voiced_ratio`: proportion of frames with detected voicing. Low values indicate that pitch estimates may be unreliable.
+# - `relative_intensity_db`: average intensity relative to the recording median. Use comparatively, not as an absolute measure of loudness.
+# - `pause_after_seconds`: estimated duration of low-energy audio immediately following the unit. This is an acoustic silence estimate, not necessarily a prosodic boundary.
+
+# **Annotate where supported by the evidence:**
+# 1. Prosodic phrasing: `<unit type="pw|phi|ip">...</unit>`.
+# 2. Meaningful pitch contours: `<pitch contour="rising|falling|level|rise-fall|fall-rise">...</pitch>`.
+# 3. Stress and prominence: `<stress level="primary|secondary">...</stress>` or `<prominence level="strong">...</prominence>`.
+# 4. Salient pitch accents: `<accent type="..."/>` immediately before the associated word or syllable.
+# 5. Lexical tones, where relevant: `<syllable tone="...">...</syllable>`, distinguishing lexical tone from intonational pitch movement.
+# 6. Prosodic boundaries: `<break index="1|2|3|4"/>` and, where supported, `<boundary type="..."/>` immediately after the relevant word or unit.
+# 7. Acoustic pauses: `<pause duration="..."/>` immediately after the relevant word, using the measured duration in seconds.
+
+# **Analysis constraints:**
+# - Evaluate pitch contours using the sequence of available F0 samples, not isolated values. Account for missing samples and low voiced ratios; do not reconstruct unavailable pitch.
+# - Interpret pitch relative to the speaker's median, not as absolute pitch. Small fluctuations do not necessarily indicate meaningful contours or accents.
+# - Use intensity and duration only as supporting evidence for prominence; neither alone establishes stress.
+# - Treat zero-duration units and very short segments cautiously. Do not assign them independent prosodic properties without evidence.
+# - In tonal languages, distinguish lexical tone from phrase-level intonation. Do not infer lexical tones solely from sparse or unreliable F0 samples.
+# - A measured pause supports an acoustic pause annotation, but does not automatically establish a prosodic boundary. Conversely, a boundary may occur without silence.
+# - Do not infer prosodic events from syntax or meaning alone. Avoid redundant or speculative annotations.
+# - Preserve the original transcription, wording, word order, and punctuation exactly. Only insert markup.
+# - Use nested spans where appropriate and keep event placement consistent.
+
+# Return only well-formed XML in this structure:
+
+# `<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
+
+# Use conservative annotations: when the acoustic evidence is insufficient, omit the event rather than guess.
+# """
+
+# prosody_prompt2="""
+# You are an expert in phonetics and prosody. Analyze the acoustic JSON and annotate the original utterance using inline XML-style markup. Infer the language and interpret the measurements according to their field names.
+
+# Annotate supported prosodic phrasing, pitch contours, stress, prominence, pitch accents, lexical tones, boundaries, and pauses using:
+
+# - `<unit type="pw|phi|ip">...</unit>`
+# - `<pitch contour="rising|falling|level|rise-fall|fall-rise">...</pitch>`
+# - `<stress level="primary|secondary">...</stress>`
+# - `<prominence level="strong">...</prominence>`
+# - `<accent type="..."/>`
+# - `<syllable tone="...">...</syllable>`
+# - `<break index="1|2|3|4"/>`
+# - `<boundary type="..."/>`
+# - `<pause duration="..."/>`
+
+# Preserve the original text, word order, and punctuation exactly. Only insert markup.
+
+# Use F0 sequences to identify pitch movement, considering missing values and `voiced_ratio`. Treat intensity and duration as supporting evidence, not proof of stress. Account for unreliable or zero-duration segments. In tonal languages, distinguish lexical tone from intonation.
+
+# Do not infer prosody from syntax or meaning alone. A pause does not necessarily indicate a boundary, and a boundary does not require a pause. Avoid speculative or redundant annotations. Omit events unsupported by acoustic evidence.
+
+# Use nested spans where appropriate. Place accents before their associated units and boundaries and pauses after them.
+
+# Return only well-formed XML:
+
+# `<prosody version="1.0" language="INFERRED_LANGUAGE"><text>ANNOTATED SENTENCE</text></prosody>`
+# """
