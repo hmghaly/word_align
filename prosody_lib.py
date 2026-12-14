@@ -11,6 +11,9 @@ import numpy as np
 import soundfile as sf
 import parselmouth
 
+#tools for transcribing audio files, extracting acoustic information, and do prosodic annotation
+#pip install numpy soundfile praat-parselmouth
+
 #================= Acoustics and prosody =============
 def extract_prosody(audio_path, whisper_json_path, output_path=None):
     # Load transcription and audio
@@ -41,13 +44,16 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
     intensity_values = intensity.values[0]
 
     valid_f0 = pitch_values[pitch_values > 0]
-    if len(valid_f0) == 0:
-        raise ValueError("No voiced pitch frames detected.")
+    median_f0 = np.median(valid_f0) if len(valid_f0) else None
 
-    median_f0 = np.median(valid_f0)
-    median_intensity = np.median(
-        intensity_values[np.isfinite(intensity_values)]
+    valid_intensity = intensity_values[np.isfinite(intensity_values)]
+    median_intensity = (
+        np.median(valid_intensity) if len(valid_intensity) else None
     )
+
+    # Silence detection settings
+    silence_threshold = np.max(np.abs(audio)) * 0.01
+    frame_size = max(1, int(0.01 * sr))
 
     words = data["words"]
     result_words = []
@@ -83,11 +89,16 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
             ) if len(local_f0) else 0
 
             contour = []
+
             for t in np.linspace(start, end, 5):
                 nearest = np.argmin(np.abs(pitch_times - t))
                 f0 = pitch_values[nearest]
 
-                if f0 > 0 and abs(pitch_times[nearest] - t) <= 0.04:
+                if (
+                    median_f0 is not None
+                    and f0 > 0
+                    and abs(pitch_times[nearest] - t) <= 0.04
+                ):
                     semitones = 12 * np.log2(f0 / median_f0)
                     contour.append(round(float(semitones), 1))
                 else:
@@ -105,16 +116,39 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
 
             item["relative_intensity_db"] = (
                 round(float(np.mean(values) - median_intensity), 1)
-                if len(values) else None
+                if len(values) and median_intensity is not None
+                else None
             )
 
-        # Gap between consecutive Whisper word timestamps
+        # Detect pause after the word using audio energy
         if idx + 1 < len(words):
             next_start = float(words[idx + 1]["start"])
-            gap = max(0, next_start - end)
+        else:
+            next_start = len(audio) / sr
 
-            if gap >= 0.08:
-                item["timestamp_gap_after"] = round(gap, 2)
+        gap_start = max(0, int(end * sr))
+        gap_end = min(len(audio), int(next_start * sr))
+
+        pause_duration = 0.0
+
+        if gap_end > gap_start:
+            gap_audio = audio[gap_start:gap_end]
+
+            # Divide gap into 10 ms frames
+            for i in range(0, len(gap_audio), frame_size):
+                frame = gap_audio[i:i + frame_size]
+
+                if len(frame) == 0:
+                    continue
+
+                rms = np.sqrt(np.mean(frame ** 2))
+
+                if rms < silence_threshold:
+                    pause_duration += len(frame) / sr
+                else:
+                    break
+
+        item["pause_after_seconds"] = round(pause_duration, 2)
 
         result_words.append(item)
 
@@ -134,6 +168,130 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
             )
 
     return result
+
+
+# def extract_prosody(audio_path, whisper_json_path, output_path=None):
+#     # Load transcription and audio
+#     with open(whisper_json_path, encoding="utf-8") as f:
+#         data = json.load(f)
+
+#     audio, sr = sf.read(audio_path)
+#     if audio.ndim > 1:
+#         audio = audio.mean(axis=1)
+
+#     sound = parselmouth.Sound(audio, sampling_frequency=sr)
+
+#     # Extract pitch and intensity
+#     pitch = sound.to_pitch_ac(
+#         time_step=0.01,
+#         pitch_floor=60,
+#         pitch_ceiling=500
+#     )
+#     intensity = sound.to_intensity(
+#         time_step=0.01,
+#         subtract_mean=False
+#     )
+
+#     pitch_times = pitch.xs()
+#     pitch_values = pitch.selected_array["frequency"]
+
+#     intensity_times = intensity.xs()
+#     intensity_values = intensity.values[0]
+
+#     valid_f0 = pitch_values[pitch_values > 0]
+#     if len(valid_f0) == 0:
+#         raise ValueError("No voiced pitch frames detected.")
+
+#     median_f0 = np.median(valid_f0)
+#     median_intensity = np.median(
+#         intensity_values[np.isfinite(intensity_values)]
+#     )
+
+#     words = data["words"]
+#     result_words = []
+
+#     for idx, word in enumerate(words):
+#         start = float(word["start"])
+#         end = float(word["end"])
+#         duration = max(0, end - start)
+
+#         item = {
+#             "word": word.get("word", word.get("text", "")),
+#             "start_time": round(start, 2),
+#             "end_time": round(end, 2),
+#             "duration": round(duration, 2)
+#         }
+
+#         if duration <= 0:
+#             item["pitch_contour_semitones"] = None
+#             item["voiced_ratio"] = 0
+#             item["relative_intensity_db"] = None
+
+#         else:
+#             # Five pitch samples, in semitones relative
+#             # to the speaker's median F0
+#             mask = (
+#                 (pitch_times >= start) &
+#                 (pitch_times <= end)
+#             )
+#             local_f0 = pitch_values[mask]
+
+#             item["voiced_ratio"] = round(
+#                 np.mean(local_f0 > 0), 2
+#             ) if len(local_f0) else 0
+
+#             contour = []
+#             for t in np.linspace(start, end, 5):
+#                 nearest = np.argmin(np.abs(pitch_times - t))
+#                 f0 = pitch_values[nearest]
+
+#                 if f0 > 0 and abs(pitch_times[nearest] - t) <= 0.04:
+#                     semitones = 12 * np.log2(f0 / median_f0)
+#                     contour.append(round(float(semitones), 1))
+#                 else:
+#                     contour.append(None)
+
+#             item["pitch_contour_semitones"] = contour
+
+#             # Mean intensity relative to recording median
+#             mask = (
+#                 (intensity_times >= start) &
+#                 (intensity_times <= end)
+#             )
+#             values = intensity_values[mask]
+#             values = values[np.isfinite(values)]
+
+#             item["relative_intensity_db"] = (
+#                 round(float(np.mean(values) - median_intensity), 1)
+#                 if len(values) else None
+#             )
+
+#         # Gap between consecutive Whisper word timestamps
+#         if idx + 1 < len(words):
+#             next_start = float(words[idx + 1]["start"])
+#             gap = max(0, next_start - end)
+
+#             if gap >= 0.08:
+#                 item["timestamp_gap_after"] = round(gap, 2)
+
+#         result_words.append(item)
+
+#     result = {
+#         "language": data.get("language", "unknown"),
+#         "recording_duration": round(len(audio) / sr, 2),
+#         "words": result_words
+#     }
+
+#     if output_path:
+#         with open(output_path, "w", encoding="utf-8") as f:
+#             json.dump(
+#                 result,
+#                 f,
+#                 ensure_ascii=False,
+#                 separators=(",", ":")
+#             )
+
+#     return result
 
 
 
