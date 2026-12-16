@@ -205,6 +205,25 @@ You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON a
 
 Use the following tag immediately after the word at each identified boundary
 
+`<boundary break_index="2|3|4" tone="rising|falling|level|none" pause_after="seconds"/>`
+
+Use ToBI break indices to represent boundary strength. Consider pitch movement, duration, intensity, voicing, and pauses as acoustic evidence. Distinguish ordinary word transitions from intermediate and intonational phrase boundaries. A pause alone does not establish a boundary, and a boundary does not require a pause.
+
+Annotate only perceptually supported boundaries. Do not infer them from syntax or meaning alone. Account for missing and unreliable measurements. Preserve the original transcription, word order, and punctuation exactly. Only insert boundary tags.
+
+Do not add tags for boundaries without actual perceptual breaks that can be supported by pause after or by pitch movement or both. Do not add boundaries with ToBI break indexes of 0 or 1.
+
+If an example system prompt is available, refer to it for output formatting. Return only well-formed XML in the following structure
+
+word1 word2 <boundary .../> word3 word4
+"""
+
+
+prosody_prompt_old="""
+You are an expert in phonetics and prosody. Analyze the supplied acoustic JSON and annotate only prosodic boundaries relevant to utterance segmentation and grouping.
+
+Use the following tag immediately after the word at each identified boundary
+
 `<boundary break_index="0|1|2|3|4" tone="rising|falling|level|none" pause_after="seconds"/>`
 
 Use ToBI break indices to represent boundary strength. Consider pitch movement, duration, intensity, voicing, and pauses as acoustic evidence. Distinguish ordinary word transitions from intermediate and intonational phrase boundaries. A pause alone does not establish a boundary, and a boundary does not require a pause.
