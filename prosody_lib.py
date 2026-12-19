@@ -170,6 +170,223 @@ def extract_prosody(audio_path, whisper_json_path, output_path=None):
     return result
 
 
+#======================= Praat =====================
+
+import json
+import re
+import numpy as np
+import soundfile as sf
+import parselmouth
+
+
+def read_textgrid_tier(textgrid_path, tier_name="words"):
+    """Read intervals from a Praat long-format TextGrid."""
+    with open(textgrid_path, encoding="utf-8") as f:
+        content = f.read()
+
+    # Split into individual tiers
+    chunks = re.split(
+        r"(?m)^\s*item \[\d+\]:\s*$",
+        content
+    )
+
+    for chunk in chunks:
+        name = re.search(r'(?m)^\s*name\s*=\s*"(.*)"\s*$', chunk)
+        tier_class = re.search(
+            r'(?m)^\s*class\s*=\s*"(.*)"\s*$',
+            chunk
+        )
+
+        if (
+            name
+            and tier_class
+            and name.group(1) == tier_name
+            and tier_class.group(1) == "IntervalTier"
+        ):
+            intervals = re.split(
+                r"(?m)^\s*intervals \[\d+\]:\s*$",
+                chunk
+            )[1:]
+
+            result = []
+
+            for block in intervals:
+                xmin = re.search(
+                    r"(?m)^\s*xmin\s*=\s*([^\s]+)",
+                    block
+                )
+                xmax = re.search(
+                    r"(?m)^\s*xmax\s*=\s*([^\s]+)",
+                    block
+                )
+                text = re.search(
+                    r'(?m)^\s*text\s*=\s*"(.*)"\s*$',
+                    block
+                )
+
+                if xmin and xmax and text:
+                    label = text.group(1).replace('""', '"')
+
+                    result.append({
+                        "start": float(xmin.group(1)),
+                        "end": float(xmax.group(1)),
+                        "text": label
+                    })
+
+            return result
+
+    raise ValueError(f"IntervalTier '{tier_name}' not found")
+
+
+def extract_prosody_textgrid(
+    audio_path,
+    textgrid_path,
+    output_path=None,
+    language="unknown"
+):
+    # Read word intervals from TextGrid
+    intervals = read_textgrid_tier(textgrid_path, "words")
+
+    # Exclude empty and common silence labels
+    silence_labels = {"", "sil", "sp", "silence", "<sil>"}
+
+    words = [
+        x for x in intervals
+        if x["text"].strip().lower() not in silence_labels
+    ]
+
+    # Load audio
+    audio, sr = sf.read(audio_path)
+
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+
+    sound = parselmouth.Sound(audio, sampling_frequency=sr)
+
+    # Extract pitch and intensity
+    pitch = sound.to_pitch_ac(
+        time_step=0.01,
+        pitch_floor=60,
+        pitch_ceiling=500
+    )
+
+    intensity = sound.to_intensity(
+        time_step=0.01,
+        subtract_mean=False
+    )
+
+    pitch_times = pitch.xs()
+    pitch_values = pitch.selected_array["frequency"]
+
+    intensity_times = intensity.xs()
+    intensity_values = intensity.values[0]
+
+    valid_f0 = pitch_values[pitch_values > 0]
+    median_f0 = np.median(valid_f0) if len(valid_f0) else None
+
+    valid_intensity = intensity_values[np.isfinite(intensity_values)]
+    median_intensity = (
+        np.median(valid_intensity) if len(valid_intensity) else None
+    )
+
+    result_words = []
+
+    for idx, word in enumerate(words):
+        start = word["start"]
+        end = word["end"]
+        duration = max(0, end - start)
+
+        item = {
+            "word": word["text"],
+            "start_time": round(start, 2),
+            "end_time": round(end, 2),
+            "duration": round(duration, 2)
+        }
+
+        if duration <= 0:
+            item["pitch_contour_semitones"] = None
+            item["voiced_ratio"] = 0
+            item["relative_intensity_db"] = None
+
+        else:
+            # Pitch statistics within the word
+            mask = (
+                (pitch_times >= start) &
+                (pitch_times < end)
+            )
+
+            local_f0 = pitch_values[mask]
+
+            item["voiced_ratio"] = (
+                round(float(np.mean(local_f0 > 0)), 2)
+                if len(local_f0) else 0
+            )
+
+            # Five pitch samples relative to recording median
+            contour = []
+
+            for t in np.linspace(start, end, 5):
+                nearest = np.argmin(np.abs(pitch_times - t))
+                f0 = pitch_values[nearest]
+
+                if (
+                    median_f0 is not None
+                    and f0 > 0
+                    and abs(pitch_times[nearest] - t) <= 0.04
+                ):
+                    semitones = 12 * np.log2(f0 / median_f0)
+                    contour.append(round(float(semitones), 1))
+                else:
+                    contour.append(None)
+
+            item["pitch_contour_semitones"] = contour
+
+            # Mean intensity relative to recording median
+            mask = (
+                (intensity_times >= start) &
+                (intensity_times < end)
+            )
+
+            values = intensity_values[mask]
+            values = values[np.isfinite(values)]
+
+            item["relative_intensity_db"] = (
+                round(float(np.mean(values) - median_intensity), 1)
+                if len(values) and median_intensity is not None
+                else None
+            )
+
+        # Pause after this word, based on TextGrid boundaries
+        if idx + 1 < len(words):
+            next_start = words[idx + 1]["start"]
+            pause = max(0, next_start - end)
+        else:
+            pause = 0.0
+
+        item["pause_after_seconds"] = round(pause, 2)
+
+        result_words.append(item)
+
+    result = {
+        "language": language,
+        "recording_duration": round(len(audio) / sr, 2),
+        "words": result_words
+    }
+
+    if output_path:
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(
+                result,
+                f,
+                ensure_ascii=False,
+                separators=(",", ":")
+            )
+
+    return result
+
+
+
+
 
 #====================== Transcription ============== 
 #Transcribe using Whisper
