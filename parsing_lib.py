@@ -271,6 +271,8 @@ class parsing_2:
         child_phrase=self.phrase_dict.get(top_phrase_id,{})
         top_phrase_wt=child_phrase.get("wt",0)
         #self.cat_span_dict
+        child_span0=child_phrase.get("span")
+        if child_span0==None: child_span0=child_phrase.get("end")-child_phrase.get("start")+1
 
         # top_phrases_ids_wts=self.span_key_phrase_id_wt_dict.get(ch_phrase_key,[])
         # top_phrase_id,top_phrase_wt=top_phrases_ids_wts[0]
@@ -281,7 +283,7 @@ class parsing_2:
           span=end-start+1
           child_phrase={"wt":0, "start":start,"end":end,"cat":cat, "feat":feat.split(), "head_loc":start,"children":[],"span":span}
         phrase_head_loc_dict[ch0]=child_phrase["head_loc"]
-        if child_phrase["span"]==1 and child_phrase["children"]==[]: #identify the matching XPOS for terminal phrases
+        if child_span0==1 and child_phrase["children"]==[]: #identify the matching XPOS for terminal phrases
           cur_tokens_xpos_dict[child_phrase["start"]]=child_phrase["cat"]
         parse_phrases.append(child_phrase)
         sub_children=child_phrase.get("children",())
