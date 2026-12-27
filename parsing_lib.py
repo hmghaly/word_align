@@ -295,8 +295,8 @@ class parsing_2:
       new_children=[]
 
     for a in parse_phrases:
-      cur_children=a["children"]
-      cur_phrase_head_loc=a["head_loc"]
+      cur_children=a.get("children",[])
+      cur_phrase_head_loc=a.get("head_loc",a["start"])
       for ch0 in cur_children: #for each child of the current phrase, identify its head_loc
         ch_head_loc=phrase_head_loc_dict[ch0]
         if ch_head_loc==cur_phrase_head_loc: continue #skip if the head_loc for current child is the same as of the main phrase
