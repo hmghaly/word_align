@@ -100,7 +100,7 @@ class parsing_2:
 
     outcome_dict={}
     outcome_dict["word_tag_list"]=word_tag_list
-    outcome_dict["parses"]=self.export_parse()
+    #outcome_dict["parses"]=self.export_parse()
 
     return outcome_dict
 
