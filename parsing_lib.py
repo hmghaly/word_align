@@ -257,6 +257,7 @@ class parsing_2:
     phrase_head_loc_dict={phrase_key0: cur_phrase["head_loc"]} #identify the head location for each phrase obj/key is phrase number/phrase index in the phrase list
 
     dep_dict={} #identify which phrase head loc depends on which phrase head loc
+    deprel_dict={} #identify dependency relation for each word index
     root_index=cur_phrase["head_loc"] #the root of the current phrase
 
     cur_tokens_xpos_dict={}
@@ -273,10 +274,6 @@ class parsing_2:
         #self.cat_span_dict
         child_span0=child_phrase.get("span")
         if child_span0==None: child_span0=child_phrase.get("end")-child_phrase.get("start")+1
-
-        # top_phrases_ids_wts=self.span_key_phrase_id_wt_dict.get(ch_phrase_key,[])
-        # top_phrase_id,top_phrase_wt=top_phrases_ids_wts[0]
-        # child_phrase=self.phrase_id_obj_dict[top_phrase_id]
 
         if child_phrase=={}:
           start,end,cat,feat=ch_phrase_key
@@ -296,11 +293,13 @@ class parsing_2:
 
     for a in parse_phrases:
       cur_children=a.get("children",[])
+      cur_deprel=a.get("dep","dep") #get the dependency relationship between non-head child and head child of the current phrase
       cur_phrase_head_loc=a.get("head_loc",a["start"])
       for ch0 in cur_children: #for each child of the current phrase, identify its head_loc
         ch_head_loc=phrase_head_loc_dict[ch0]
         if ch_head_loc==cur_phrase_head_loc: continue #skip if the head_loc for current child is the same as of the main phrase
         dep_dict[ch_head_loc]=cur_phrase_head_loc #update dependency dict between heads of two phrases
+        deprel_dict[ch_head_loc]=cur_deprel
 
     final_dep_list=[]
     for i0,w0 in enumerate(words): #create dependency info for each word
@@ -325,7 +324,8 @@ class parsing_2:
           cur_dep=str(cur_dep+1)
 
       cur_xpos0=cur_tokens_xpos_dict.get(i0,"-")
-      final_dep_list.append({"id":str(cur_id0),"word": w0,"head":cur_dep,"xpos":cur_xpos0,"head_word":head_word,"offset":offset})
+      cur_deprel=deprel_dict.get("i0","dep")
+      final_dep_list.append({"id":str(cur_id0),"word": w0,"head":cur_dep,"xpos":cur_xpos0,"head_word":head_word,"offset":offset,"deprel":cur_deprel})
     return final_dep_list, parse_phrases
 
 
