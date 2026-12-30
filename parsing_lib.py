@@ -324,7 +324,8 @@ class parsing_2:
           cur_dep=str(cur_dep+1)
 
       cur_xpos0=cur_tokens_xpos_dict.get(i0,"-")
-      cur_deprel=deprel_dict.get(i0,"dep?")
+      cur_deprel=deprel_dict.get(i0,"dep")
+      if cur_deprel=="": cur_deprel="dep"
       final_dep_list.append({"id":str(cur_id0),"word": w0,"head":cur_dep,"xpos":cur_xpos0,"head_word":head_word,"offset":offset,"deprel":cur_deprel})
     return final_dep_list, parse_phrases
 
