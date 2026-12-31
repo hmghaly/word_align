@@ -218,7 +218,10 @@ class parsing_2:
 
   def remove_phrase_by_id(self,phrase_id):
     phrase_obj=self.phrase_dict[phrase_id]
-    self.phrase_dict.pop(phrase_id,None)
+    cur_cat_span=phrase_cat,phrase_start,phrase_end=phrase_obj["cat"],phrase_obj["start"],phrase_obj["end"]
+    
+    self.phrase_dict[phrase_id]["valid"]=False
+    #self.phrase_dict.pop(phrase_id,None)
 
   def scan_rules(self,phrase_obj):
     cur_phrase_cat=phrase_obj["cat"]
