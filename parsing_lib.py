@@ -217,7 +217,8 @@ class parsing_2:
     return phrase_id
 
   def remove_phrase_by_id(self,phrase_id):
-    pass
+    phrase_obj=self.phrase_dict[phrase_id]
+    self.phrase_dict.pop(phrase_id,None)
 
   def scan_rules(self,phrase_obj):
     cur_phrase_cat=phrase_obj["cat"]
