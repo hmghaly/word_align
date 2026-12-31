@@ -135,6 +135,7 @@ class parsing_2:
 
 
   def add_phrase(self,phrase_obj):
+
     cur_cat_span=phrase_cat,phrase_start,phrase_end=phrase_obj["cat"],phrase_obj["start"],phrase_obj["end"]
     phrase_wt=phrase_obj["wt"]
     phrase_param_feat=phrase_obj["feat_params"]
@@ -143,7 +144,10 @@ class parsing_2:
     
     current_signature_key=get_phrase_key(phrase_obj)
     signature_wt_check=self.phrase_signature_wt_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
-    phrase_is_valid=True
+    
+    print(phrase_obj)
+    print("signature_wt_check",signature_wt_check)
+
     if signature_wt_check==None: #no phrase exists for the current signature
       pass 
     elif signature_wt_check>=phrase_wt: #current phrase has a lower or equal wt to the top phrase corresponding to the same signature - ignore the phrase and don't project
@@ -209,7 +213,7 @@ class parsing_2:
       self.feat_end_index_dict[phrase_end]=temp_feat_index
 
     return phrase_id
-    
+
   def remove_phrase_by_id(self,phrase_id):
     pass
 
