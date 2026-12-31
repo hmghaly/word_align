@@ -87,6 +87,8 @@ class parsing_2:
     self.span_phrase_dict={} #identify the phrase with maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature
     self.span_wt_dict={} #wight corresponding to top phrase in this span
     self.phrase_signature_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
+    self.phrase_signature_wt_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
+    self.phrase_signature_id_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding ID to exclude projecting phrases with the same signature and weight
     self.debug_dict={}
     self.sent_tokens=[v.strip("_") for v in sent_tokens]
     outcome=self.pos_obj.tag_words(self.sent_tokens,min_wt=0.1)
@@ -138,34 +140,51 @@ class parsing_2:
     phrase_param_feat=phrase_obj["feat_params"]
     cat_count=self.cat_counter_dict.get(phrase_cat,0)
     cat_span_ids=self.cat_span_dict.get(cur_cat_span,[]) #phrase IDs [NP_1,VP_2 ...] corresponding to current cat span (cat,start,end)
-    current_signature_key=(cur_cat_span,tuple(phrase_obj.get("children",[])))
-    signature_check=self.phrase_signature_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
+    
+    current_signature_key=get_phrase_key(phrase_obj)
+    signature_wt_check=self.phrase_signature_wt_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
+    phrase_is_valid=True
+    if signature_wt_check==None: #no phrase exists for the current signature
+      pass 
+    elif signature_wt_check>=phrase_wt: #current phrase has a lower or equal wt to the top phrase corresponding to the same signature - ignore the phrase and don't project
+      return 
+    else: #there exists a phrase with lower wt corresponding to the same signature, find it and remove it
+      found_phrase_id=self.phrase_signature_id_dict[current_signature_key]
+      self.remove_phrase_by_id(found_phrase_id)
 
 
-    if signature_check!=None and signature_check>=phrase_wt: return
+    # current_signature_key=(cur_cat_span,tuple(phrase_obj.get("children",[])))
+    # signature_check=self.phrase_signature_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
 
-    #self.phrase_signature_dict[current_signature_key]=phrase_wt
-    #self.phrase_signature_dict[current_signature_key]=self.phrase_signature_dict.get(current_signature_key,0)+1
-    #check if there is an existing phrase with higher weight in the current cat_span
-    if len(cat_span_ids)>0: #if there are already phrases with higher weight in this cat_span
-      last_phrase_id=cat_span_ids[-1]
-      last_phrase_obj=self.phrase_dict[last_phrase_id]
-      if phrase_wt<last_phrase_obj["wt"]: return #we exclude adding any new phrase if its weight is less than the least weight in the cat_span
-      #pass
-    #there should be another check for children, to avoid having multiple phrases with the same children cat_spans
-    self.phrase_signature_dict[current_signature_key]=phrase_wt
+
+    # if signature_check!=None and signature_check>=phrase_wt: return
+
+    # #self.phrase_signature_dict[current_signature_key]=phrase_wt
+    # #self.phrase_signature_dict[current_signature_key]=self.phrase_signature_dict.get(current_signature_key,0)+1
+    # #check if there is an existing phrase with higher weight in the current cat_span
+    # if len(cat_span_ids)>0: #if there are already phrases with higher weight in this cat_span
+    #   last_phrase_id=cat_span_ids[-1]
+    #   last_phrase_obj=self.phrase_dict[last_phrase_id]
+    #   if phrase_wt<last_phrase_obj["wt"]: return #we exclude adding any new phrase if its weight is less than the least weight in the cat_span
+    #   #pass
+    # #there should be another check for children, to avoid having multiple phrases with the same children cat_spans
+    # self.phrase_signature_dict[current_signature_key]=phrase_wt
 
 
     phrase_id=f"{phrase_cat}_{cat_count}"
     phrase_obj["id"]=phrase_id
     self.phrase_dict[phrase_id]=phrase_obj
 
+    self.phrase_signature_wt_dict[current_signature_key]=phrase_wt
+    self.phrase_signature_id_dict[current_signature_key]=phrase_id
+
+
     self.cat_counter_dict[phrase_cat]=cat_count+1 #increment the count if we use the phrase ID
 
     cat_span_ids.append(phrase_id)
     cat_span_ids.sort(key=lambda x:-self.phrase_dict[x]["wt"]) #we sort phrase ids in the cat_span by the weight of their respective phrases
     #we should check all the phrases have the same weight or limited by a maximum number of phrases per cat_span
-    self.cat_span_dict[cur_cat_span]=cat_span_ids
+    self.cat_span_dict[cur_cat_span]=cat_span_ids[:self.max_n_phrases]
 
     #now indexing
     temp_cat_index=self.cat_end_index_dict.get(phrase_end,{})
@@ -190,7 +209,9 @@ class parsing_2:
       self.feat_end_index_dict[phrase_end]=temp_feat_index
 
     return phrase_id
-
+    
+  def remove_phrase_by_id(self,phrase_id):
+    pass
 
   def scan_rules(self,phrase_obj):
     cur_phrase_cat=phrase_obj["cat"]
@@ -627,7 +648,7 @@ class parsing_2:
 
 #============ End May Parser definition
 
-#May 2026 - parser utility functions
+#Dec 2026 - parser utility functions
 def get_phrase_key(phrase_obj): #check an obj for corresponding key - signature
   cur_cat_span=phrase_cat,phrase_start,phrase_end=phrase_obj["cat"],phrase_obj["start"],phrase_obj["end"]
   current_signature_key=(cur_cat_span,tuple(phrase_obj.get("children",[])))
