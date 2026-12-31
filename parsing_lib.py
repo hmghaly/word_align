@@ -628,11 +628,10 @@ class parsing_2:
 #============ End May Parser definition
 
 #May 2026 - parser utility functions
-def get_phrase_key(phrase_obj0): #check an obj for corresponding key
-  start0,end0,cat0,feat_split0=phrase_obj0["start"],phrase_obj0["end"],phrase_obj0["cat"],phrase_obj0["feat"]
-  ft_str0=" ".join(feat_split0)
-  cur_phrase_key=(start0,end0,cat0,ft_str0)
-  return cur_phrase_key
+def get_phrase_key(phrase_obj): #check an obj for corresponding key - signature
+  cur_cat_span=phrase_cat,phrase_start,phrase_end=phrase_obj["cat"],phrase_obj["start"],phrase_obj["end"]
+  current_signature_key=(cur_cat_span,tuple(phrase_obj.get("children",[])))
+  return current_signature_key
 
 #29 Nov 2026
 def combine_phrases(phrase_obj_list,applied_rule={}):
