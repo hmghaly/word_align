@@ -145,8 +145,6 @@ class parsing_2:
     current_signature_key=get_phrase_key(phrase_obj)
     signature_wt_check=self.phrase_signature_wt_dict.get(current_signature_key) #if there is a phrase with the same signature with same weight or higher, do not add anything
     
-    print(phrase_obj)
-    print("signature_wt_check",signature_wt_check)
 
     if signature_wt_check==None: #no phrase exists for the current signature
       pass 
@@ -181,6 +179,10 @@ class parsing_2:
 
     self.phrase_signature_wt_dict[current_signature_key]=phrase_wt
     self.phrase_signature_id_dict[current_signature_key]=phrase_id
+
+    print(phrase_obj)
+    print(phrase_id, "signature_wt_check",signature_wt_check)
+    print("-------")
 
 
     self.cat_counter_dict[phrase_cat]=cat_count+1 #increment the count if we use the phrase ID
