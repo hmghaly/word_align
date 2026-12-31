@@ -180,9 +180,9 @@ class parsing_2:
     self.phrase_signature_wt_dict[current_signature_key]=phrase_wt
     self.phrase_signature_id_dict[current_signature_key]=phrase_id
 
-    print(phrase_obj)
-    print(phrase_id, "signature_wt_check",signature_wt_check)
-    print("-------")
+    # print(phrase_obj)
+    # print(phrase_id, "signature_wt_check",signature_wt_check)
+    # print("-------")
 
 
     self.cat_counter_dict[phrase_cat]=cat_count+1 #increment the count if we use the phrase ID
