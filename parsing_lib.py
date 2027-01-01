@@ -80,16 +80,23 @@ class parsing_2:
 
   def parse(self,sent_tokens):
     self.phrase_dict={} #key: phrase_id, val: phrase_obj
-    self.cat_end_index_dict={} #key1: end location | key2: phrase category or features | value: list of phrase IDs
-    self.feat_end_index_dict={} #key1: end location | key2: feature  | value: list of phrase IDs
-    self.cat_span_dict={} #key: span+ category (NP,0,3) | value: IDs of phrases that fit in this span
     self.cat_counter_dict={} #count of each phrase category NP, VP ... | key: phrase category (e.g. NP) | value: count (e.g. 11)
-    self.span_phrase_dict={} #identify the phrase with maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature
+
+    self.cat_span_dict={} #key: span+ category (NP,0,3) | value: IDs of phrases that fit in this span [phrase_id0,phrase_id1]
+    self.span_phrase_dict={} #identify the phrase with maximum weight for each span (start,end) | key: (start,end) | value [phrase_id0,phrase_id1] #keep only the phrases with top weights, and those with same weights and different phrase signature (structural ambiguity)
     self.span_wt_dict={} #wight corresponding to top phrase in this span
-    self.phrase_signature_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
+
+    #indexing
+    self.cat_end_index_dict={} #key1: end location | key2: phrase category | value: list of cat spans
+    self.feat_end_index_dict={} #key1: end location | key2: feature  | value: list of cat spans
+
+    #phrase signatures
+    self.phrase_signature_dict={} #NOT NEEDED - identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
     self.phrase_signature_wt_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding weight to exclude projecting phrases with the same signature and weight
     self.phrase_signature_id_dict={} #identify a phrase signature (parent cat,children cat spans [(0,1,DT),(2,2,NP)]) and the corresponding ID to exclude projecting phrases with the same signature and weight
+    
     self.debug_dict={}
+
     self.sent_tokens=[v.strip("_") for v in sent_tokens]
     outcome=self.pos_obj.tag_words(self.sent_tokens,min_wt=0.1)
     word_tag_list=combine_terminal_tags(outcome,lexical_dict=self.lexical_dict,xpos_dict=self.xpos_dict,params=self.params)
