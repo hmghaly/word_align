@@ -226,7 +226,13 @@ class parsing_2:
   def remove_phrase_by_id(self,phrase_id):
     phrase_obj=self.phrase_dict[phrase_id]
     cur_cat_span=phrase_cat,phrase_start,phrase_end=phrase_obj["cat"],phrase_obj["start"],phrase_obj["end"]
-    
+    cur_span=(phrase_start,phrase_end)
+    cur_cat_span_phrases=self.span_phrase_dict.get(cur_cat_span,[]) #phrases within the current cat span (e.g (NP,3,6))
+    cur_cat_span_phrases.remove(phrase_id)
+    self.span_phrase_dict[cur_cat_span]=cur_cat_span_phrases
+    cur_span_phrases=self.span_phrase_dict.get(cur_span,[]) #phrases within the current  span (e.g (3,6))
+    cur_span_phrases.remove(phrase_id)
+    self.span_phrase_dict[cur_span]=cur_span_phrases
     self.phrase_dict[phrase_id]["valid"]=False
     #self.phrase_dict.pop(phrase_id,None)
 
